@@ -1,7 +1,7 @@
 // src/app/sandbox/page.tsx
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useRef, useEffect } from "react";
 import {
   VulnerableCategory,
   ConfirmedHazard,
@@ -20,7 +20,7 @@ import {
   INITIAL_SEED_HOUSEHOLDS,
   InterventionItem,
 } from "@/lib/seed-data";
-import { compressImageToCanvas } from "@/lib/image-compress";
+import { compressImageToCanvas, compressVideoFrameToCanvas } from "@/lib/image-compress";
 
 type DemoRole = "WARGA" | "ADMIN_RT" | "ADMIN_BPBD";
 
@@ -66,6 +66,109 @@ export default function InclusiveMitigationApp() {
     emergency_bag_essentials: string[];
   } | null>(null);
   const [dispatchNote, setDispatchNote] = useState<string>("");
+
+  // Live Phone Camera Viewfinder State
+  const [activeCameraZone, setActiveCameraZone] = useState<"ZONE_1" | "ZONE_2" | null>(null);
+  const [facingMode, setFacingMode] = useState<"environment" | "user">("environment");
+  const [cameraLoading, setCameraLoading] = useState<boolean>(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  // Stop active camera stream
+  const stopCameraStream = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+  };
+
+  // Start live camera stream
+  const startCameraStream = async (targetFacingMode: "environment" | "user") => {
+    stopCameraStream();
+    setCameraLoading(true);
+    setCameraError(null);
+
+    try {
+      if (!navigator?.mediaDevices?.getUserMedia) {
+        throw new Error("Kamera langsung tidak didukung di browser ini. Silakan gunakan tombol Kamera Bawaan HP.");
+      }
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: targetFacingMode },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+        },
+        audio: false,
+      });
+
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
+      }
+      setCameraLoading(false);
+    } catch (err: unknown) {
+      setCameraLoading(false);
+      const msg = err instanceof Error ? err.message : "Tidak dapat membuka kamera";
+      console.warn("Gagal membuka kamera:", err);
+      setCameraError(
+        msg.includes("Permission") || msg.includes("NotAllowed")
+          ? "Izin akses kamera ditolak. Izinkan izin kamera di browser atau gunakan opsi Kamera Bawaan HP."
+          : `Kamera tidak dapat diakses (${msg}). Silakan gunakan opsi Kamera Bawaan HP.`
+      );
+    }
+  };
+
+  // Open camera modal
+  const handleOpenLiveCamera = (zone: "ZONE_1" | "ZONE_2") => {
+    setActiveCameraZone(zone);
+    setCameraError(null);
+    startCameraStream(facingMode);
+  };
+
+  // Close camera modal
+  const handleCloseLiveCamera = () => {
+    stopCameraStream();
+    setActiveCameraZone(null);
+    setCameraError(null);
+  };
+
+  // Flip camera (Belakang <-> Depan)
+  const handleFlipCamera = () => {
+    const nextFacing = facingMode === "environment" ? "user" : "environment";
+    setFacingMode(nextFacing);
+    startCameraStream(nextFacing);
+  };
+
+  // Capture frame from active camera stream
+  const handleCaptureFromVideo = () => {
+    if (!videoRef.current) return;
+    try {
+      const result = compressVideoFrameToCanvas(videoRef.current, 1024, 0.7);
+      if (activeCameraZone === "ZONE_1") {
+        setZone1Base64(result.base64);
+        setZone1SizeKb(result.sizeKb);
+      } else if (activeCameraZone === "ZONE_2") {
+        setZone2Base64(result.base64);
+        setZone2SizeKb(result.sizeKb);
+      }
+      handleCloseLiveCamera();
+    } catch (err: unknown) {
+      setCameraError(err instanceof Error ? err.message : "Gagal mengambil foto dari kamera");
+    }
+  };
+
+  // Cleanup stream on component unmount
+  useEffect(() => {
+    return () => {
+      stopCameraStream();
+    };
+  }, []);
 
   // Handle upload & kompresi Zona 1 (Maks 1024px, JPEG 0.7)
   const handleZone1Upload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -575,38 +678,83 @@ export default function InclusiveMitigationApp() {
 
                 {zone1Base64 ? (
                   <div className="mt-3 w-full">
-                    <div className="relative rounded-lg overflow-hidden border border-slate-300 bg-black max-h-40 flex items-center justify-center">
+                    <div className="relative rounded-lg overflow-hidden border border-slate-300 bg-black max-h-44 flex items-center justify-center">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={zone1Base64}
                         alt="Pratinjau Zona 1"
-                        className="object-contain max-h-40 w-full"
+                        className="object-contain max-h-44 w-full"
                       />
                       <span className="absolute bottom-1 right-1 bg-black/70 text-white text-[10px] px-1.5 py-0.5 rounded font-mono">
                         Canvas 1024px: {zone1SizeKb} KB (JPEG 0.7)
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setZone1Base64(null);
-                        setZone1SizeKb(0);
-                      }}
-                      className="text-[11px] text-red-600 font-semibold mt-1.5 hover:underline cursor-pointer"
-                    >
-                      Ganti Foto Kamar
-                    </button>
+                    <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenLiveCamera("ZONE_1")}
+                        className="text-[11px] px-2.5 py-1 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 font-semibold transition cursor-pointer flex items-center gap-1"
+                      >
+                        <span>📸 Foto Ulang</span>
+                      </button>
+                      <label className="text-[11px] px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 font-semibold transition cursor-pointer flex items-center gap-1">
+                        <span>🖼️ Ganti File</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handleZone1Upload}
+                          className="hidden"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setZone1Base64(null);
+                          setZone1SizeKb(0);
+                        }}
+                        className="text-[11px] px-2 py-1 text-slate-400 hover:text-red-600 font-semibold transition cursor-pointer"
+                      >
+                        Hapus
+                      </button>
+                    </div>
                   </div>
                 ) : (
-                  <label className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition cursor-pointer">
-                    <span>Unggah Foto Kamar</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handleZone1Upload}
-                      className="hidden"
-                    />
-                  </label>
+                  <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                    {/* Opsi 1: Kamera HP Live Viewfinder */}
+                    <button
+                      type="button"
+                      onClick={() => handleOpenLiveCamera("ZONE_1")}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 active:scale-95 transition shadow-sm cursor-pointer"
+                    >
+                      <span>📸</span>
+                      <span>Kamera HP (Live)</span>
+                    </button>
+
+                    {/* Opsi 2: Kamera Bawaan HP (Direct Native Capture) */}
+                    <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 active:scale-95 transition shadow-sm cursor-pointer">
+                      <span>📱</span>
+                      <span>Kamera Bawaan</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        onChange={handleZone1Upload}
+                        className="hidden"
+                      />
+                    </label>
+
+                    {/* Opsi 3: Unggah File / Galeri */}
+                    <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white text-slate-700 border border-slate-300 text-xs font-semibold hover:bg-slate-100 active:scale-95 transition shadow-sm cursor-pointer">
+                      <span>🖼️</span>
+                      <span>Galeri / File</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleZone1Upload}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
                 )}
               </div>
 
@@ -622,38 +770,83 @@ export default function InclusiveMitigationApp() {
 
                 {zone2Base64 ? (
                   <div className="mt-3 w-full">
-                    <div className="relative rounded-lg overflow-hidden border border-slate-300 bg-black max-h-40 flex items-center justify-center">
+                    <div className="relative rounded-lg overflow-hidden border border-slate-300 bg-black max-h-44 flex items-center justify-center">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={zone2Base64}
                         alt="Pratinjau Zona 2"
-                        className="object-contain max-h-40 w-full"
+                        className="object-contain max-h-44 w-full"
                       />
                       <span className="absolute bottom-1 right-1 bg-black/70 text-white text-[10px] px-1.5 py-0.5 rounded font-mono">
                         Canvas 1024px: {zone2SizeKb} KB (JPEG 0.7)
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setZone2Base64(null);
-                        setZone2SizeKb(0);
-                      }}
-                      className="text-[11px] text-red-600 font-semibold mt-1.5 hover:underline cursor-pointer"
-                    >
-                      Ganti Foto Teras/Gang
-                    </button>
+                    <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenLiveCamera("ZONE_2")}
+                        className="text-[11px] px-2.5 py-1 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 font-semibold transition cursor-pointer flex items-center gap-1"
+                      >
+                        <span>📸 Foto Ulang</span>
+                      </button>
+                      <label className="text-[11px] px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 font-semibold transition cursor-pointer flex items-center gap-1">
+                        <span>🖼️ Ganti File</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handleZone2Upload}
+                          className="hidden"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setZone2Base64(null);
+                          setZone2SizeKb(0);
+                        }}
+                        className="text-[11px] px-2 py-1 text-slate-400 hover:text-red-600 font-semibold transition cursor-pointer"
+                      >
+                        Hapus
+                      </button>
+                    </div>
                   </div>
                 ) : (
-                  <label className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 text-slate-700 border border-slate-300 text-xs font-semibold hover:bg-slate-200 transition cursor-pointer">
-                    <span>Unggah Foto Teras / Gang</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handleZone2Upload}
-                      className="hidden"
-                    />
-                  </label>
+                  <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                    {/* Opsi 1: Kamera HP Live Viewfinder */}
+                    <button
+                      type="button"
+                      onClick={() => handleOpenLiveCamera("ZONE_2")}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 active:scale-95 transition shadow-sm cursor-pointer"
+                    >
+                      <span>📸</span>
+                      <span>Kamera HP (Live)</span>
+                    </button>
+
+                    {/* Opsi 2: Kamera Bawaan HP (Direct Native Capture) */}
+                    <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 active:scale-95 transition shadow-sm cursor-pointer">
+                      <span>📱</span>
+                      <span>Kamera Bawaan</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        onChange={handleZone2Upload}
+                        className="hidden"
+                      />
+                    </label>
+
+                    {/* Opsi 3: Unggah File / Galeri */}
+                    <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white text-slate-700 border border-slate-300 text-xs font-semibold hover:bg-slate-100 active:scale-95 transition shadow-sm cursor-pointer">
+                      <span>🖼️</span>
+                      <span>Galeri / File</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleZone2Upload}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
                 )}
               </div>
             </div>
@@ -1335,6 +1528,160 @@ export default function InclusiveMitigationApp() {
             </div>
           </div>
         </main>
+      )}
+
+      {/* MODAL LIVE CAMERA VIEWFINDER (HP / WEBCAM) */}
+      {activeCameraZone && (
+        <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex flex-col items-center justify-center p-3 sm:p-4">
+          <div className="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl overflow-hidden shadow-2xl flex flex-col">
+            {/* Modal Header */}
+            <div className="p-3 bg-slate-800/90 border-b border-slate-700 flex items-center justify-between text-white">
+              <div className="flex items-center gap-2">
+                <span className="text-base">📸</span>
+                <div>
+                  <h4 className="text-xs font-bold text-white">
+                    {activeCameraZone === "ZONE_1"
+                      ? "Kamera HP: Foto Kamar Tidur (Zona 1)"
+                      : "Kamera HP: Foto Teras / Gang (Zona 2)"}
+                  </h4>
+                  <p className="text-[10px] text-slate-400">
+                    {activeCameraZone === "ZONE_1"
+                      ? "Arahkan ke kasur, lemari pakaian, dan lantai akses pintu"
+                      : "Arahkan ke undakan teras, got drainase, atau akses gang"}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleCloseLiveCamera}
+                className="w-7 h-7 rounded-full bg-slate-700 hover:bg-slate-600 flex items-center justify-center text-slate-300 hover:text-white text-xs cursor-pointer transition"
+                title="Tutup Kamera"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Video Viewfinder Area */}
+            <div className="relative bg-black aspect-[4/3] flex items-center justify-center overflow-hidden">
+              {cameraError ? (
+                <div className="p-6 text-center text-slate-300 max-w-xs">
+                  <span className="text-3xl mb-2 block">⚠️</span>
+                  <p className="text-xs text-red-400 font-semibold mb-3">{cameraError}</p>
+                  <div className="flex flex-col gap-2">
+                    <label className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold cursor-pointer transition shadow-sm">
+                      <span>Buka Kamera Bawaan HP</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        onChange={(e) => {
+                          if (activeCameraZone === "ZONE_1") {
+                            handleZone1Upload(e);
+                          } else {
+                            handleZone2Upload(e);
+                          }
+                          handleCloseLiveCamera();
+                        }}
+                        className="hidden"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => startCameraStream(facingMode)}
+                      className="text-[11px] text-slate-400 hover:text-white underline cursor-pointer"
+                    >
+                      Coba Buka Kamera Lagi
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <video
+                    ref={videoRef}
+                    autoPlay
+                    playsInline
+                    muted
+                    className="w-full h-full object-cover"
+                  />
+
+                  {/* Grid Framing Overlay (Pedoman Sudut Pandang) */}
+                  <div className="absolute inset-0 pointer-events-none grid grid-cols-3 grid-rows-3 border border-white/20">
+                    <div className="border-r border-b border-white/10" />
+                    <div className="border-r border-b border-white/10" />
+                    <div className="border-b border-white/10" />
+                    <div className="border-r border-b border-white/10" />
+                    <div className="border-r border-b border-white/10" />
+                    <div className="border-b border-white/10" />
+                    <div className="border-r border-b border-white/10" />
+                    <div className="border-r border-b border-white/10" />
+                    <div />
+                  </div>
+
+                  {/* Loading State */}
+                  {cameraLoading && (
+                    <div className="absolute inset-0 bg-black/75 flex flex-col items-center justify-center text-white gap-2">
+                      <span className="animate-spin inline-block w-6 h-6 border-2 border-white border-t-transparent rounded-full" />
+                      <span className="text-xs font-semibold">Mengaktifkan Sensor Kamera HP...</span>
+                    </div>
+                  )}
+
+                  {/* Badge Resolusi & Kompresi */}
+                  <div className="absolute top-2 left-2 bg-black/70 backdrop-blur-sm text-[10px] text-white px-2 py-0.5 rounded font-mono border border-white/10">
+                    Auto-Compress: 1024px JPEG 0.7
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* Viewfinder Controls */}
+            <div className="p-3 bg-slate-800 flex items-center justify-between">
+              {/* Tombol Balik Kamera (Depan / Belakang) */}
+              <button
+                type="button"
+                onClick={handleFlipCamera}
+                disabled={cameraLoading || Boolean(cameraError)}
+                className="flex flex-col items-center gap-1 text-[10px] text-slate-300 hover:text-white disabled:opacity-40 cursor-pointer transition"
+                title="Ganti Arah Kamera"
+              >
+                <span className="text-lg">🔄</span>
+                <span>{facingMode === "environment" ? "Belakang" : "Depan"}</span>
+              </button>
+
+              {/* Tombol Shutter Ambil Foto */}
+              <button
+                type="button"
+                onClick={handleCaptureFromVideo}
+                disabled={cameraLoading || Boolean(cameraError)}
+                className="w-14 h-14 rounded-full border-4 border-white/80 bg-red-600 hover:bg-red-500 active:scale-90 disabled:opacity-40 shadow-xl flex items-center justify-center cursor-pointer transition"
+                title="Jepret Foto Sekarang"
+              >
+                <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center">
+                  <span className="text-sm">📸</span>
+                </div>
+              </button>
+
+              {/* Opsi Kamera Bawaan HP */}
+              <label className="flex flex-col items-center gap-1 text-[10px] text-slate-300 hover:text-white cursor-pointer transition">
+                <span className="text-lg">📱</span>
+                <span>Kamera Asli</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={(e) => {
+                    if (activeCameraZone === "ZONE_1") {
+                      handleZone1Upload(e);
+                    } else {
+                      handleZone2Upload(e);
+                    }
+                    handleCloseLiveCamera();
+                  }}
+                  className="hidden"
+                />
+              </label>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -80,3 +80,49 @@ export async function compressImageToCanvas(
     reader.readAsDataURL(file);
   });
 }
+
+/**
+ * Utilitas kompresi frame video dari kamera langsung (webcam / phone camera)
+ * Mengambil frame aktif dari elemen <video> dan mengompresnya ke JPEG 0.7 max 1024px.
+ */
+export function compressVideoFrameToCanvas(
+  video: HTMLVideoElement,
+  maxWidth = 1024,
+  quality = 0.7
+): CompressionResult {
+  const originalWidth = video.videoWidth || 640;
+  const originalHeight = video.videoHeight || 480;
+
+  let width = originalWidth;
+  let height = originalHeight;
+
+  if (width > maxWidth) {
+    height = Math.round((height * maxWidth) / width);
+    width = maxWidth;
+  }
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    throw new Error("Gagal menginisialisasi HTML5 Canvas 2D context untuk kamera.");
+  }
+
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(video, 0, 0, width, height);
+
+  const base64 = canvas.toDataURL("image/jpeg", quality);
+  const sizeKb = Math.round((base64.length * 3) / 4 / 1024);
+
+  return {
+    base64,
+    sizeKb,
+    originalWidth,
+    originalHeight,
+    compressedWidth: width,
+    compressedHeight: height,
+  };
+}
