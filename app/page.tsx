@@ -61,31 +61,37 @@ export default function LandingPage() {
   return (
     <div className="min-h-screen bg-[#0b0f10] text-[#f3f4f1] font-sans selection:bg-[#1a8750] selection:text-white relative overflow-x-hidden">
       {/* =========================================================================
-          1. FIXED MINIMAL HUD HEADER (Gaya weflash.studio)
+          1. FIXED MINIMAL HUD HEADER (Gaya weflash.studio — Persis Screenshot)
           ========================================================================= */}
       <motion.header
         initial={{ y: -60, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         transition={{ duration: 0.6, ease: easingWEFLASH }}
-        className="fixed top-0 left-0 right-0 z-40 px-4 sm:px-8 py-3.5 flex items-center justify-between"
+        className="fixed top-0 left-0 right-0 z-40 px-6 sm:px-10 lg:px-14 py-5 flex items-center justify-between pointer-events-none"
       >
-        {/* Left: Circular Brand Logo Mark */}
+        {/* Left: Circular Brand Logo Mark (Persis Monogram weflash.studio) */}
         <Link
           href="/"
-          className="group flex items-center gap-2.5 bg-[#101617]/90 backdrop-blur-md border border-[rgba(255,255,255,0.12)] px-3 py-1.5 rounded-full hover:border-[rgba(255,255,255,0.32)] transition shadow-lg"
+          className="pointer-events-auto group w-11 h-11 rounded-full bg-[#101617]/90 backdrop-blur-md border border-[rgba(255,255,255,0.20)] hover:border-[rgba(255,255,255,0.50)] flex items-center justify-center text-white transition shadow-xl active:scale-95"
+          aria-label="Beranda KAWAL.AI"
         >
-          <div className="w-7 h-7 rounded-full bg-[#1a8750] flex items-center justify-center text-white font-extrabold text-xs tracking-tighter group-hover:scale-105 transition">
-            K
-          </div>
-          <span className="font-extrabold text-xs tracking-tight text-[#f3f4f1]">
-            KAWAL<span className="text-[#3fb877]">.AI</span>
-          </span>
-          <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#3fb877] animate-pulse" />
+          {/* Custom SVG Monogram with Lightning Flash */}
+          <svg
+            className="w-5 h-5 text-white group-hover:scale-110 transition-transform duration-300"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
+          </svg>
         </Link>
 
-        {/* Right: Dynamic Actions & Menu Toggle */}
-        <div className="flex items-center gap-2">
-          {/* Emergency Floating CTA (muncul saat scroll) */}
+        {/* Right: Dynamic Actions & Pill Menü Button */}
+        <div className="pointer-events-auto flex items-center gap-3">
+          {/* Emergency Floating CTA (Hanya muncul saat scroll lewat hero) */}
           <AnimatePresence>
             {scrolledPastHero && (
               <motion.div
@@ -96,7 +102,7 @@ export default function LandingPage() {
               >
                 <Link
                   href="/sandbox"
-                  className="hidden sm:inline-flex items-center gap-1.5 bg-[#ffffff] text-[#0b0f10] text-xs font-bold px-3.5 py-1.5 rounded-full hover:bg-[#f1f0eb] transition shadow-md active:scale-95"
+                  className="hidden sm:inline-flex items-center gap-1.5 bg-[#ffffff] text-[#0b0f10] text-xs font-bold px-4 py-2 rounded-full hover:bg-[#f1f0eb] transition shadow-md active:scale-95"
                 >
                   <span>⚡</span>
                   <span>Cek Rumah Sekarang</span>
@@ -105,24 +111,17 @@ export default function LandingPage() {
             )}
           </AnimatePresence>
 
-          {/* Quick Demo Switcher Link */}
-          <Link
-            href="/sandbox"
-            className="inline-flex items-center gap-1.5 bg-[#f56e0f] text-white text-xs font-bold px-3.5 py-1.5 rounded-full hover:bg-[#d95d07] transition shadow-md active:scale-95"
-          >
-            <span>Buka Aplikasi</span>
-            <span className="text-[10px]">→</span>
-          </Link>
-
-          {/* Pill Squircle Menu Toggle Button */}
+          {/* Pill Squircle Menü Toggle Button (Persis Menü = di Screenshot) */}
           <button
             type="button"
             onClick={() => setMenuOpen(!menuOpen)}
             aria-label="Toggle Menu"
-            className="inline-flex items-center gap-1.5 bg-[#101617]/90 backdrop-blur-md border border-[rgba(255,255,255,0.16)] hover:border-[rgba(255,255,255,0.40)] text-[#f3f4f1] text-xs font-semibold px-3.5 py-1.5 rounded-full transition cursor-pointer active:scale-95"
+            className="inline-flex items-center gap-2 bg-[#101617]/90 backdrop-blur-md border border-[rgba(255,255,255,0.22)] hover:border-[rgba(255,255,255,0.55)] text-white text-xs sm:text-sm font-semibold px-5 py-2 rounded-full transition cursor-pointer active:scale-95 shadow-lg"
           >
-            <span>{menuOpen ? "Tutup" : "Menu"}</span>
-            <span className="font-mono text-slate-400">{menuOpen ? "✕" : "="}</span>
+            <span>{menuOpen ? "Tutup" : "Menü"}</span>
+            <span className="font-mono text-base font-bold leading-none tracking-tight">
+              {menuOpen ? "✕" : "="}
+            </span>
           </button>
         </div>
       </motion.header>
@@ -230,122 +229,151 @@ export default function LandingPage() {
       </AnimatePresence>
 
       {/* =========================================================================
-          2. HERO SECTION — STAGGERED 3-ROW LAYOUT & TILT FRAME (Gaya weflash.studio)
+          2. HERO SECTION — PERSIS SCREENSHOT WEFLASH.STUDIO
           ========================================================================= */}
-      <section className="relative min-h-[100svh] flex flex-col justify-between pt-24 pb-12 px-4 sm:px-8 max-w-7xl mx-auto">
-        {/* Subtle Ambient Emerald Glow di belakang hero */}
-        <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[350px] sm:w-[650px] h-[350px] sm:h-[650px] bg-[radial-gradient(ellipse_at_center,rgba(26,135,80,0.18)_0%,rgba(11,15,16,0)_70%)] pointer-events-none -z-10" />
+      <section className="relative min-h-screen flex flex-col justify-between pt-24 sm:pt-32 pb-8 sm:pb-12 px-6 sm:px-10 lg:px-14 max-w-[1440px] mx-auto w-full">
+        {/* Subtle Ambient Emerald Glow di latar belakang */}
+        <div className="absolute top-1/3 left-1/2 -translate-x-1/2 w-[350px] sm:w-[650px] h-[350px] sm:h-[650px] bg-[radial-gradient(ellipse_at_center,rgba(26,135,80,0.18)_0%,rgba(11,15,16,0)_70%)] pointer-events-none -z-10" />
 
-        {/* Eyebrow Micro-Label */}
-        <motion.div
-          initial={{ opacity: 0, y: 15 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.05 }}
-          className="flex items-center gap-2 pt-2 pb-4"
-        >
-          <span className="inline-block w-2 h-2 rounded-full bg-[#1a8750]" />
-          <span className="text-[11px] sm:text-xs font-bold uppercase tracking-[0.14em] text-[#3fb877]">
-            AI Sensor Closed-Vocabulary · Standar BNPB &amp; PUPR
-          </span>
-        </motion.div>
-
-        {/* Typographic Hero Grid: 3 Baris Monumental Staggered */}
+        {/* Typographic Hero Grid: 3 Baris Monumental Staggered (Persis Tata Letak Screenshot) */}
         <motion.div
           variants={containerStagger}
           initial="hidden"
           animate="visible"
-          className="my-auto py-6 sm:py-10 select-none"
+          className="my-auto py-6 sm:py-10 select-none flex flex-col justify-center gap-1 sm:gap-2"
         >
-          {/* Baris 1: Rata Kiri */}
+          {/* Baris 1: Rata Kiri — WE FLASH / KITA KAWAL */}
           <motion.div variants={fadeUpItem} className="text-left">
-            <h1 className="text-4xl sm:text-7xl lg:text-[5.5rem] font-extrabold tracking-[-0.04em] leading-[0.96] text-[#f3f4f1]">
-              KAWAL EVAKUASI
+            <h1 className="text-6xl sm:text-8xl md:text-9xl lg:text-[9.5vw] font-black uppercase tracking-[-0.04em] leading-[0.88] text-white">
+              KITA KAWAL
             </h1>
           </motion.div>
 
-          {/* Baris 2: Tengah-Kiri + 3D Tilt Visual Frame */}
+          {/* Baris 2: Menjorok Tengah-Kiri + 3 Kartu Mengambang Tilted (Persis YOUR + 3 Cards) */}
           <motion.div
             variants={fadeUpItem}
-            className="flex flex-wrap items-center gap-3 sm:gap-6 my-2 sm:my-3"
+            className="flex flex-wrap lg:flex-nowrap items-center gap-4 sm:gap-8 my-1 sm:my-2 pl-0 sm:pl-16 md:pl-28 lg:pl-36"
           >
-            <h2 className="text-4xl sm:text-7xl lg:text-[5.5rem] font-extrabold tracking-[-0.04em] leading-[0.96] text-[#f3f4f1]">
+            <span className="text-6xl sm:text-8xl md:text-9xl lg:text-[9.5vw] font-black uppercase tracking-[-0.04em] leading-[0.88] text-white">
               WARGA
-            </h2>
+            </span>
 
-            {/* 3D Tilted Visual Frame (Signature weflash.studio Hero Tilt dengan Footage Nyata) */}
+            {/* 3 Tilted Floating Cards Showcase (Signature weflash.studio Hero Showcase) */}
             <motion.div
-              whileHover={{ scale: 1.04, rotate: 0 }}
-              transition={{ duration: 0.35, ease: easingWEFLASH }}
-              className="inline-flex items-center gap-3 bg-[#192124] border border-[rgba(255,255,255,0.22)] p-2 sm:p-2.5 rounded-2xl shadow-2xl transform -rotate-2 cursor-pointer overflow-hidden group"
+              whileHover={{ scale: 1.05, rotate: 0 }}
+              transition={{ duration: 0.4, ease: easingWEFLASH }}
+              className="relative inline-flex items-center -rotate-2 sm:-rotate-3 group cursor-pointer my-2 lg:my-0 select-none"
             >
-              {/* Thumbnail Footage Kursi Roda Nyata */}
-              <div className="relative w-12 h-12 rounded-xl overflow-hidden border border-[rgba(255,255,255,0.15)] flex-shrink-0">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="https://images.unsplash.com/photo-1576765608535-5f04d1e3f289?auto=format&fit=crop&w=200&q=80"
-                  alt="Akses Kursi Roda Lansia"
-                  className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
-                />
-                <span className="absolute inset-0 bg-black/20" />
+              {/* Card 1: Bencana & Rintangan Spasial (Dark Alert Card) */}
+              <div className="relative w-36 sm:w-44 h-24 sm:h-28 rounded-xl sm:rounded-2xl bg-[#12181a] border border-white/20 p-2 sm:p-2.5 shadow-2xl flex flex-col justify-between z-10 -mr-6 sm:-mr-8 group-hover:-translate-x-2 transition-transform duration-300">
+                <div className="flex items-center justify-between">
+                  <span className="bg-[#dc2626]/20 text-[#ff7a6b] border border-[#dc2626]/40 text-[8px] sm:text-[9px] font-bold px-1.5 py-0.5 rounded-full uppercase tracking-wider">
+                    ● Bahaya Gempa
+                  </span>
+                  <span className="text-[9px] text-[#ff7a6b] font-mono font-bold">+30 Poin</span>
+                </div>
+                <div className="flex items-center gap-2 mt-1">
+                  <div className="w-10 h-10 rounded-lg overflow-hidden flex-shrink-0 border border-white/10">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="https://images.unsplash.com/photo-1547683905-f686c993aae5?auto=format&fit=crop&w=200&q=80"
+                      alt="Retakan Bencana Gempa"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="text-left overflow-hidden">
+                    <p className="text-[10px] sm:text-[11px] font-bold text-white truncate">Rute Terputus</p>
+                    <p className="text-[8px] sm:text-[9px] text-gray-400 truncate">Puing Gang Terblokir</p>
+                  </div>
+                </div>
               </div>
-              <div className="text-left pr-2">
-                <span className="block text-[10px] uppercase font-mono text-[#3fb877] font-bold">
-                  DUAL-ZONE AI SENSOR
-                </span>
-                <span className="block text-xs font-bold text-white">
-                  Kamar &amp; Gang Terverifikasi
-                </span>
+
+              {/* Card 2: Lansia & Difabel Kursi Roda (Crisp Light Card) */}
+              <div className="relative w-38 sm:w-48 h-26 sm:h-30 rounded-xl sm:rounded-2xl bg-[#ffffff] text-[#0b0f10] p-2 sm:p-2.5 shadow-2xl flex flex-col justify-between z-20 -mr-6 sm:-mr-8 group-hover:scale-105 transition-transform duration-300">
+                <div className="flex items-center justify-between">
+                  <span className="bg-[#1a8750]/15 text-[#1a8750] text-[8px] sm:text-[9px] font-extrabold px-1.5 py-0.5 rounded-full uppercase tracking-wider">
+                    ● Prioritas Utama
+                  </span>
+                  <span className="text-[9px] text-[#1a8750] font-mono font-black">45% Bobot</span>
+                </div>
+                <div className="flex items-center gap-2 mt-1">
+                  <div className="w-11 h-11 rounded-lg overflow-hidden flex-shrink-0 border border-black/10">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="https://images.unsplash.com/photo-1576765608535-5f04d1e3f289?auto=format&fit=crop&w=200&q=80"
+                      alt="Akses Kursi Roda Lansia"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="text-left overflow-hidden">
+                    <p className="text-[11px] sm:text-[12px] font-extrabold text-[#0b0f10] truncate">Lansia &amp; Difabel</p>
+                    <p className="text-[9px] text-gray-600 truncate">Wajib 2 Relawan Jemput</p>
+                  </div>
+                </div>
               </div>
-              {/* Stamp Badge Mini */}
-              <span className="bg-[#1a8750] text-white text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-sm">
-                AMAN.
-              </span>
+
+              {/* Card 3: Relawan Gotong Royong RT (Dark Dispatch Card) */}
+              <div className="relative w-36 sm:w-44 h-24 sm:h-28 rounded-xl sm:rounded-2xl bg-[#101617] border border-white/20 p-2 sm:p-2.5 shadow-2xl flex flex-col justify-between z-30 group-hover:translate-x-2 transition-transform duration-300">
+                <div className="flex items-center justify-between">
+                  <span className="bg-[#3fb877]/20 text-[#3fb877] text-[8px] sm:text-[9px] font-bold px-1.5 py-0.5 rounded-full uppercase tracking-wider">
+                    ● RT Siaga
+                  </span>
+                  <span className="text-[9px] text-[#3fb877] font-mono font-bold">100% Valid</span>
+                </div>
+                <div className="flex items-center gap-2 mt-1">
+                  <div className="w-10 h-10 rounded-lg overflow-hidden flex-shrink-0 border border-white/10">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="https://images.unsplash.com/photo-1593113598332-cd288d649433?auto=format&fit=crop&w=200&q=80"
+                      alt="Relawan Tanggap Bencana"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="text-left overflow-hidden">
+                    <p className="text-[10px] sm:text-[11px] font-bold text-white truncate">Gotong Royong</p>
+                    <p className="text-[8px] sm:text-[9px] text-gray-400 truncate">Peta Rute Evakuasi</p>
+                  </div>
+                </div>
+              </div>
             </motion.div>
           </motion.div>
 
-          {/* Baris 3: Rata Kanan */}
-          <motion.div variants={fadeUpItem} className="text-right">
-            <h2 className="text-4xl sm:text-7xl lg:text-[5.5rem] font-extrabold tracking-[-0.04em] leading-[0.96] text-[#6a7678]">
+          {/* Baris 3: Rata Kanan — BUSINESS. / LANSIA & DIFABEL. */}
+          <motion.div variants={fadeUpItem} className="flex justify-end text-right">
+            <h2 className="text-5xl sm:text-7xl md:text-8xl lg:text-[8.5vw] font-black uppercase tracking-[-0.04em] leading-[0.88] text-white">
               LANSIA &amp; DIFABEL.
             </h2>
           </motion.div>
         </motion.div>
 
-        {/* Hero Bottom Row: Narrative Copy + Dual Pill CTAs */}
+        {/* Hero Bottom Row: Narrative Copy (Kiri) + Dual Action Buttons (Kanan) */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, delay: 0.45, ease: easingWEFLASH }}
-          className="pt-8 border-t border-[rgba(255,255,255,0.12)] grid grid-cols-1 lg:grid-cols-12 gap-6 items-end"
+          className="pt-6 sm:pt-8 border-t border-[rgba(255,255,255,0.12)] grid grid-cols-1 lg:grid-cols-12 gap-6 items-end"
         >
-          {/* Left Narrative Copy (6 Kolom) */}
+          {/* Left Narrative Copy (6 Kolom di bawah ruang kosong baris 3) */}
           <div className="lg:col-span-6 text-left">
-            <p className="text-sm sm:text-base text-[rgba(255,255,255,0.76)] leading-relaxed max-w-xl">
-              Audit cepat keselamatan hunian bagi kelompok rentan saat gempa bumi. AI mendeteksi rintangan kasur dan teras, kode murni menghitung prioritas evakuasi secara deterministik tanpa risiko halusinasi.
+            <p className="text-xs sm:text-sm md:text-base text-[rgba(255,255,255,0.72)] leading-relaxed max-w-lg font-normal">
+              Kami kawal keselamatan evakuasi warga kelompok rentan: audit rintangan kasur dan jalur teras dengan AI berstandar BNPB tanpa risiko halusinasi.
             </p>
-            <div className="flex items-center gap-3 mt-3 text-[11px] text-[#6a7678] font-mono">
-              <span>✓ Kompresi Kamera &lt;150 KB</span>
-              <span>•</span>
-              <span>✓ Privasi Tanpa Rekam Medis</span>
-              <span>•</span>
-              <span>✓ Siap Offline</span>
-            </div>
           </div>
 
-          {/* Right Dual Pill CTAs (6 Kolom) */}
+          {/* Right Dual Action Buttons (6 Kolom persis posisi screenshot) */}
           <div className="lg:col-span-6 flex flex-wrap items-center justify-start lg:justify-end gap-3 sm:gap-4">
-            {/* Primary Action Button */}
+            {/* Primary Action Button (Hijau Emerald Tebal ala weflash.studio) */}
             <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
               <Link
                 href="/sandbox"
-                className="inline-flex items-center gap-2 bg-[#f56e0f] hover:bg-[#d95d07] text-white font-bold text-xs sm:text-sm px-6 py-3.5 rounded-full shadow-lg transition-all cursor-pointer min-h-[50px]"
+                className="inline-flex items-center gap-2 bg-[#1a8750] hover:bg-[#157343] text-white font-bold text-xs sm:text-sm px-6 py-3.5 rounded-xl shadow-lg transition-all cursor-pointer min-h-[50px]"
               >
-                <span>Mulai Cek Rumah Anda</span>
+                <span>Mulai Audit Ruangan Warga</span>
                 <span className="text-base leading-none">→</span>
               </Link>
             </motion.div>
 
-            {/* Secondary Action: Blitztour 20-Detik (Gaya weflash.studio conic button) */}
+            {/* Secondary Action: Blitztour 20-Detik (Pill dengan Conic Border Glow) */}
             <motion.button
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
@@ -353,8 +381,8 @@ export default function LandingPage() {
               onClick={() => setTourOpen(true)}
               className="conic-border-glow inline-flex items-center gap-2 bg-[#101617] text-white border border-[rgba(255,255,255,0.24)] hover:border-[rgba(255,255,255,0.50)] font-semibold text-xs sm:text-sm px-5 py-3.5 rounded-full transition cursor-pointer min-h-[50px]"
             >
-              <span className="text-[#3fb877]">▶</span>
-              <span>Tur Cepat · 20 Detik</span>
+              <span className="text-white text-xs">▶</span>
+              <span>Blitztour starten · 20 Sek.</span>
             </motion.button>
           </div>
         </motion.div>
