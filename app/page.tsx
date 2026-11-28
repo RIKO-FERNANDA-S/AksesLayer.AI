@@ -66,18 +66,18 @@ export default function LandingPage() {
 
   return (
     <div className="min-h-screen bg-[#0b0f10] text-[#f3f4f1] font-sans selection:bg-[#1a8750] selection:text-white relative overflow-x-hidden">
-      {/* 1. FIXED HEADER (Fixed, Skip Link, WhatsApp Link, Audit CTA, Morphing Burger) */}
+      {/* 1. FIXED HEADER (Fixed, Skip Link, Mini CTA, Morphing Burger) */}
       <Header
         menuOpen={menuOpen}
         setMenuOpen={setMenuOpen}
-        brandName="WE FLASH"
+        brandName="KAWAL.AI"
       />
 
       {/* 2. FULLSCREEN MENU OVERLAY */}
       <MenuOverlay
         isOpen={menuOpen}
         onClose={() => setMenuOpen(false)}
-        brandName="WE FLASH"
+        brandName="KAWAL.AI"
         onOpenTour={() => setTourOpen(true)}
       />
 

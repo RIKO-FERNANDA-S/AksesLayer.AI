@@ -1,11 +1,11 @@
-// src/components/landing/MenuOverlay.tsx
+// components/landing/MenuOverlay.tsx
 "use client";
 
 import React, { useEffect } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 
-const EASE_CUSTOM = [0.76, 0, 0.24, 1] as const;
+const EASE_AWWWARDS = [0.16, 1, 0.3, 1] as const;
 
 interface MenuOverlayProps {
   isOpen: boolean;
@@ -17,10 +17,10 @@ interface MenuOverlayProps {
 export function MenuOverlay({
   isOpen,
   onClose,
-  brandName = "WE FLASH",
+  brandName = "KAWAL.AI",
   onOpenTour,
 }: MenuOverlayProps) {
-  // Lock body scroll when open & close on ESC key
+  // Kunci scroll body saat menu terbuka & tutup dengan tombol ESC
   useEffect(() => {
     if (isOpen) {
       const originalOverflow = document.body.style.overflow;
@@ -41,10 +41,10 @@ export function MenuOverlay({
   }, [isOpen, onClose]);
 
   const mainNavItems = [
-    { title: "Projekte", href: "/#showcase" },
-    { title: "Webdesign", href: "/sandbox" },
-    { title: "SEO & GEO", href: "/sandbox" },
-    { title: "Über uns", href: "/#about" },
+    { num: "01", title: "Audit Ruangan Warga", href: "/sandbox" },
+    { num: "02", title: "Dasbor Prioritas RT", href: "/sandbox" },
+    { num: "03", title: "Analitik BPBD & CSR", href: "/sandbox" },
+    { num: "04", title: "Bukti & Katalog BNPB", href: "/#showcase" },
   ];
 
   return (
@@ -53,18 +53,18 @@ export function MenuOverlay({
         <motion.div
           role="dialog"
           aria-modal="true"
-          aria-label="Hauptmenü"
-          initial={{ y: "-100%" }}
-          animate={{ y: 0 }}
-          exit={{ y: "-100%" }}
-          transition={{ duration: 0.6, ease: EASE_CUSTOM }}
+          aria-label="Menu Navigasi Utama"
+          initial={{ clipPath: "inset(0 0 100% 0)" }}
+          animate={{ clipPath: "inset(0 0 0% 0)" }}
+          exit={{ clipPath: "inset(0 0 100% 0)" }}
+          transition={{ duration: 0.65, ease: EASE_AWWWARDS }}
           className="fixed inset-0 z-50 bg-[#0b0f10] text-[#f3f4f1] flex flex-col justify-between p-6 sm:p-12 lg:p-16 overflow-y-auto"
         >
-          {/* Top Bar inside Overlay */}
-          <div className="flex items-center justify-between border-b border-white/10 pb-6">
+          {/* Top Bar di dalam Overlay */}
+          <div className="flex items-center justify-between border-b border-white/10 pb-5">
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-full bg-white text-[#0b0f10] flex items-center justify-center font-black text-sm">
-                ⚡
+              <div className="w-9 h-9 rounded-full bg-[#1a8750] text-white flex items-center justify-center font-black text-sm">
+                K
               </div>
               <span className="font-extrabold text-base tracking-tight text-white">
                 {brandName}
@@ -74,148 +74,129 @@ export function MenuOverlay({
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-semibold px-4 py-2 rounded-full transition cursor-pointer active:scale-95 focus:outline-none focus:ring-2 focus:ring-white"
+              className="inline-flex items-center gap-2 bg-white/10 hover:bg-white text-white hover:text-[#0b0f10] text-xs sm:text-sm font-bold px-5 py-2.5 rounded-full transition-colors cursor-pointer active:scale-95 focus:outline-none focus:ring-2 focus:ring-white"
             >
-              <span>Schließen</span>
+              <span>Tutup Menu</span>
               <span>✕</span>
             </button>
           </div>
 
-          {/* Main Navigation Grid */}
-          <div className="my-auto py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            {/* Primary Colossal Links (7 Kolom) */}
-            <nav className="lg:col-span-7 flex flex-col gap-4 sm:gap-6">
+          {/* Grid Navigasi Utama (Staggered Reveal) */}
+          <div className="my-auto py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            {/* Kolom Kiri: Link Menu Besar (7 Kolom) */}
+            <nav className="lg:col-span-7 flex flex-col gap-3 sm:gap-5">
               {mainNavItems.map((item, idx) => (
-                <motion.div
-                  key={item.title}
-                  initial={{ opacity: 0, y: 40 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{
-                    delay: 0.15 + idx * 0.07,
-                    duration: 0.5,
-                    ease: EASE_CUSTOM,
-                  }}
-                >
-                  <Link
-                    href={item.href}
-                    onClick={onClose}
-                    className="group flex items-center justify-between text-3xl sm:text-6xl font-black uppercase tracking-tight text-white hover:text-emerald-400 transition-colors pb-2 border-b border-white/10"
+                <div key={item.num} className="overflow-hidden">
+                  <motion.div
+                    initial={{ opacity: 0, y: 45 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{
+                      delay: 0.15 + idx * 0.07,
+                      duration: 0.55,
+                      ease: EASE_AWWWARDS,
+                    }}
                   >
-                    <span className="group-hover:translate-x-3 transition-transform duration-300 inline-block">
-                      {item.title}
-                    </span>
-                    <span className="text-xl sm:text-3xl text-white/40 group-hover:text-emerald-400 group-hover:translate-x-1 group-hover:-translate-y-1 transition-all">
-                      ↗
-                    </span>
-                  </Link>
-                </motion.div>
+                    <Link
+                      href={item.href}
+                      onClick={onClose}
+                      className="group flex items-center justify-between text-2xl sm:text-5xl font-black uppercase tracking-tight text-white hover:text-[#3fb877] transition-colors pb-3 border-b border-white/10"
+                    >
+                      <span className="group-hover:translate-x-3 transition-transform duration-300 inline-flex items-baseline gap-3">
+                        <span className="text-xs sm:text-sm font-mono text-[#3fb877]">
+                          {item.num}
+                        </span>
+                        <span>{item.title}</span>
+                      </span>
+                      <span className="text-xl sm:text-3xl text-white/40 group-hover:text-[#3fb877] group-hover:translate-x-1 group-hover:-translate-y-1 transition-all">
+                        ↗
+                      </span>
+                    </Link>
+                  </motion.div>
+                </div>
               ))}
 
-              {/* Blitztour Trigger Link */}
+              {/* Tombol Pemicu Tur Cepat 20 Detik */}
               {onOpenTour && (
                 <motion.button
                   type="button"
-                  initial={{ opacity: 0, y: 40 }}
+                  initial={{ opacity: 0, y: 30 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.45, duration: 0.5, ease: EASE_CUSTOM }}
+                  transition={{ delay: 0.45, duration: 0.5, ease: EASE_AWWWARDS }}
                   onClick={() => {
                     onClose();
                     onOpenTour();
                   }}
-                  className="text-left text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-[#3fb877] hover:text-white transition-colors flex items-center gap-3 pt-4 cursor-pointer"
+                  className="text-left text-xl sm:text-3xl font-extrabold uppercase tracking-tight text-[#3fb877] hover:text-white transition-colors flex items-center gap-3 pt-3 cursor-pointer"
                 >
-                  <span>▶ Blitztour starten (20 Sek.)</span>
+                  <span>▶ Mulai Tur Cepat · 20 Detik (Interaktif)</span>
                 </motion.button>
               )}
             </nav>
 
-            {/* Secondary Links & Strategy Card (5 Kolom) */}
+            {/* Kolom Kanan: Link Sekunder & Kartu Aksi Cepat (5 Kolom) */}
             <div className="lg:col-span-5 flex flex-col justify-between gap-8 lg:pl-10 lg:border-l border-white/10">
-              {/* Secondary Navigation */}
               <div className="flex flex-col gap-3">
-                <span className="text-xs uppercase font-mono tracking-widest text-emerald-400 font-bold">
-                  Weitere Bereiche
+                <span className="text-xs uppercase font-mono tracking-widest text-[#3fb877] font-bold">
+                  Panduan &amp; Standar Keselamatan
                 </span>
-                <div className="flex flex-col gap-2">
+                <div className="flex flex-col gap-2 text-sm sm:text-base">
                   <Link
                     href="/sandbox"
                     onClick={onClose}
-                    className="text-lg font-bold text-white/80 hover:text-white hover:translate-x-1 transition-all"
+                    className="font-bold text-white/80 hover:text-white hover:translate-x-1 transition-all"
                   >
-                    Kontakt
+                    Simulasi Kamera HP (Kompresi &lt;150 KB)
                   </Link>
                   <Link
                     href="/sandbox"
                     onClick={onClose}
-                    className="text-lg font-bold text-white/80 hover:text-white hover:translate-x-1 transition-all"
+                    className="font-bold text-white/80 hover:text-white hover:translate-x-1 transition-all"
                   >
-                    Ratgeber &amp; Insights
+                    Verifikasi Human-in-the-Loop Keluarga
                   </Link>
                   <Link
                     href="/sandbox"
                     onClick={onClose}
-                    className="text-lg font-bold text-white/80 hover:text-white hover:translate-x-1 transition-all"
+                    className="font-bold text-white/80 hover:text-white hover:translate-x-1 transition-all"
                   >
-                    Karriere
+                    Rumus Deterministik S_priority BNPB
                   </Link>
                 </div>
               </div>
 
-              {/* Strategy Booking Card */}
+              {/* Kartu CTA Audit Langsung */}
               <div className="bg-[#12181a] border border-white/15 p-6 rounded-2xl shadow-xl flex flex-col gap-3">
-                <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">
-                  Kostenloses Erstgespräch
+                <span className="text-xs font-bold uppercase tracking-wider text-[#3fb877]">
+                  Siaga Bencana Inklusif · 100% Gratis
                 </span>
-                <p className="text-sm text-white/80 leading-relaxed">
-                  Free strategy call · no obligation, 30 min · phone or video. Wir analysieren deine aktuelle Webseite und zeigen Wachstumspotenziale auf.
+                <p className="text-xs sm:text-sm text-white/80 leading-relaxed">
+                  Cek kesiapan kamar tidur lansia dan jalur kursi roda di rumah
+                  Anda kurang dari 3 menit tanpa menyimpan rekam medis pribadi.
                 </p>
                 <Link
                   href="/sandbox"
                   onClick={onClose}
-                  className="inline-flex items-center justify-center gap-2 bg-[#1a8750] hover:bg-[#157343] text-white font-bold text-xs sm:text-sm py-3 px-5 rounded-xl shadow-lg transition active:scale-95 mt-2"
+                  className="inline-flex items-center justify-center gap-2 bg-[#1a8750] hover:bg-[#157343] text-white font-bold text-xs sm:text-sm py-3.5 px-5 rounded-xl shadow-lg transition active:scale-95 mt-1"
                 >
-                  <span>Termin vereinbaren</span>
+                  <span>Buka Aplikasi Audit Sekarang</span>
                   <span>→</span>
                 </Link>
               </div>
             </div>
           </div>
 
-          {/* Footer inside Menu: Contact & Language Switcher */}
-          <div className="pt-6 border-t border-white/10 flex flex-wrap items-center justify-between text-xs text-white/60 gap-4">
-            <div className="flex flex-wrap items-center gap-4 sm:gap-6 font-medium">
-              <a
-                href="mailto:hallo@weflash.studio"
-                className="hover:text-white transition"
-              >
-                hallo@weflash.studio
-              </a>
+          {/* Footer di dalam Menu */}
+          <div className="pt-5 border-t border-white/10 flex flex-wrap items-center justify-between text-xs text-white/60 gap-4">
+            <div className="flex flex-wrap items-center gap-4 font-medium">
+              <span>Standar Mitigasi BNPB &amp; PUPR</span>
               <span>•</span>
-              <a
-                href="https://wa.me/6281234567890"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-white transition"
-              >
-                WhatsApp Direkt
-              </a>
-              <span>•</span>
-              <span className="hover:text-white transition cursor-pointer">
-                Instagram
-              </span>
-              <span>•</span>
-              <span className="hover:text-white transition cursor-pointer">
-                LinkedIn
-              </span>
+              <span>Arkavidia 11.0 — AI for Inclusive Access</span>
             </div>
 
-            {/* Language Switch DE/EN */}
             <div className="flex items-center gap-2 bg-white/5 border border-white/15 px-3 py-1 rounded-full text-xs font-bold text-white">
-              <span className="text-emerald-400">DE</span>
+              <span className="text-[#3fb877]">ID</span>
               <span>/</span>
-              <span className="text-white/40 hover:text-white cursor-pointer transition">
-                EN
-              </span>
+              <span className="text-white/50">WCAG 2.1 AA</span>
             </div>
           </div>
         </motion.div>
