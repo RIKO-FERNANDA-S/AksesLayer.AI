@@ -3,7 +3,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, MotionConfig } from "framer-motion";
 import { Header } from "@/components/landing/Header";
 import { MenuOverlay } from "@/components/landing/MenuOverlay";
 import { Hero } from "@/components/landing/Hero";
@@ -65,6 +65,7 @@ export default function LandingPage() {
   }, []);
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="min-h-screen bg-[#0b0f10] text-[#f3f4f1] font-sans selection:bg-[#1a8750] selection:text-white relative overflow-x-hidden">
       {/* 1. FIXED HEADER (Fixed, Skip Link, Mini CTA, Morphing Burger) */}
       <Header
@@ -691,5 +692,6 @@ export default function LandingPage() {
           ========================================================================= */}
       <Toast delayMs={5000} />
     </div>
+    </MotionConfig>
   );
 }
