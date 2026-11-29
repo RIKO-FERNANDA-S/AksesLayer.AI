@@ -1,62 +1,31 @@
 @import "tailwindcss";
 
 :root {
-  /* Canvas & Surfaces (weflash.studio signature palette) */
-  --bg-dark: #0b0f10;
-  --surface-dark-1: #101617;
-  --surface-dark-2: #192124;
-  --surface-dark-3: #26312f;
-  --bg-light-paper: #f1f0eb;
-  --bg-light-hud: #f3f4f1;
-  --surface-light: #ffffff;
-
-  /* Typography Colors */
-  --text-dark-primary: #0b0f10;
-  --text-dark-muted: #6a7678;
-  --text-light-primary: #f3f4f1;
-  --text-light-muted: rgba(255, 255, 255, 0.70);
-
-  /* Hairline Borders 1px */
-  --line-dark: rgba(255, 255, 255, 0.12);
-  --line-dark-hover: rgba(255, 255, 255, 0.32);
-  --line-light: rgba(35, 46, 48, 0.14);
-  --line-light-strong: rgba(35, 46, 48, 0.35);
-
-  /* Brand Accents & Semantics */
-  --brand-emerald: #1a8750;
-  --brand-emerald-bright: #3fb877;
-  --brand-action: #f56e0f;
-  --brand-action-hover: #d95d07;
-  --status-danger: #dc2626;
-  --status-danger-coral: #ff7a6b;
-  --status-safe: #1a8750;
-
-  /* Easing */
-  --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  /* High-Contrast Accessible Editorial Palette (Ramah Lansia & Disabilitas) */
+  --bg-warm-paper: #FAF9F6;
+  --text-deep-ink: #111827;
+  --text-muted-ink: #374151;
+  --accent-emergency: #B91C1C;
+  --accent-emergency-hover: #991B1B;
+  --accent-safe: #166534;
 }
 
 html {
-  font-size: clamp(15px, calc(100vw / 90), 19.2px);
+  font-size: 18px;
   scroll-behavior: smooth;
-  background-color: var(--bg-dark);
-  color: var(--text-light-primary);
+  background-color: var(--bg-warm-paper);
+  color: var(--text-deep-ink);
 }
 
 body {
   margin: 0;
   padding: 0;
   overflow-x: hidden;
+  background-color: var(--bg-warm-paper);
+  color: var(--text-deep-ink);
+  font-size: 1rem;
+  line-height: 1.6;
   font-family: var(--font-poppins, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
-}
-
-/* Squircle corner support */
-.pill-squircle {
-  border-radius: 9999px;
-}
-@supports (corner-shape: superellipse(1.15)) {
-  .pill-squircle {
-    corner-shape: superellipse(1.15);
-  }
 }
 
 /* Marquee Animations */
@@ -68,42 +37,11 @@ body {
 .animate-marquee {
   display: flex;
   width: max-content;
-  animation: marquee-scroll 24s linear infinite;
+  animation: marquee-scroll 26s linear infinite;
 }
 
 .animate-marquee:hover {
   animation-play-state: paused;
-}
-
-/* Tour Button Conic Thread Animation */
-@keyframes spin-slow {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-
-.conic-border-glow {
-  position: relative;
-  overflow: hidden;
-}
-
-.conic-border-glow::before {
-  content: "";
-  position: absolute;
-  top: -50%;
-  left: -50%;
-  width: 200%;
-  height: 200%;
-  background: conic-gradient(from 0deg, transparent 0deg 300deg, #ffffff 340deg, #1a8750 360deg);
-  animation: spin-slow 4s linear infinite;
-  z-index: 0;
-}
-
-/* Stepped Curtain Transition */
-.curtain-step-1 {
-  transform: rotate(0.9deg) scale(1.02);
-}
-.curtain-step-2 {
-  transform: rotate(-0.7deg) scale(1.02);
 }
 
 /* Accessibility: Prefers Reduced Motion */

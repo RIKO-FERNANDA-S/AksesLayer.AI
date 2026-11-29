@@ -4,200 +4,194 @@
 import React, { useEffect } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
+import { ArrowUpRight, ShieldCheck, Users, Camera, X } from "lucide-react";
 
-const EASE_AWWWARDS = [0.16, 1, 0.3, 1] as const;
+const SPRING_TACTILE = {
+  type: "spring" as const,
+  stiffness: 300,
+  damping: 30,
+};
 
 interface MenuOverlayProps {
   isOpen: boolean;
   onClose: () => void;
-  brandName?: string;
-  onOpenTour?: () => void;
 }
 
-export function MenuOverlay({
-  isOpen,
-  onClose,
-  brandName = "KAWAL.AI",
-  onOpenTour,
-}: MenuOverlayProps) {
-  // Kunci scroll body saat menu terbuka & tutup dengan tombol ESC
+export function MenuOverlay({ isOpen, onClose }: MenuOverlayProps) {
+  // Dukungan tombol Escape & kunci scroll body saat drawer terbuka
   useEffect(() => {
-    if (isOpen) {
-      const originalOverflow = document.body.style.overflow;
-      document.body.style.overflow = "hidden";
+    if (!isOpen) return;
 
-      const handleKeyDown = (e: KeyboardEvent) => {
-        if (e.key === "Escape") {
-          onClose();
-        }
-      };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
 
-      window.addEventListener("keydown", handleKeyDown);
-      return () => {
-        document.body.style.overflow = originalOverflow;
-        window.removeEventListener("keydown", handleKeyDown);
-      };
-    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onClose();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [isOpen, onClose]);
 
-  const mainNavItems = [
-    { num: "01", title: "Audit Ruangan Warga", href: "/sandbox" },
-    { num: "02", title: "Dasbor Prioritas RT", href: "/sandbox" },
-    { num: "03", title: "Analitik BPBD & CSR", href: "/sandbox" },
-    { num: "04", title: "Bukti & Katalog BNPB", href: "/#showcase" },
+  const menuLinks = [
+    {
+      num: "01",
+      title: "Mulai Audit Rumah (Kamar & Teras)",
+      desc: "Pindai bahaya gempa dengan kamera HP & AI Sensor tertutup standar BNPB",
+      href: "/sandbox",
+      icon: Camera,
+    },
+    {
+      num: "02",
+      title: "Lihat Dasbor Prioritas RT & BPBD",
+      desc: "Pantau peta penjemputan warga rentan & kebutuhan kursi roda/relawan",
+      href: "/sandbox",
+      icon: Users,
+    },
+    {
+      num: "03",
+      title: "3 Pilar Mitigasi Spasial Inklusif",
+      desc: "Pelajari cara kerja AI Sensor, verifikasi keluarga, dan perlindungan privasi",
+      href: "#pilar-fitur",
+      icon: ShieldCheck,
+    },
   ];
 
   return (
     <AnimatePresence>
       {isOpen && (
         <motion.div
+          id="navigation-drawer"
           role="dialog"
           aria-modal="true"
-          aria-label="Menu Navigasi Utama"
-          initial={{ clipPath: "inset(0 0 100% 0)" }}
-          animate={{ clipPath: "inset(0 0 0% 0)" }}
-          exit={{ clipPath: "inset(0 0 100% 0)" }}
-          transition={{ duration: 0.65, ease: EASE_AWWWARDS }}
-          className="fixed inset-0 z-50 bg-[#0b0f10] text-[#f3f4f1] flex flex-col justify-between p-6 sm:p-12 lg:p-16 overflow-y-auto"
+          aria-label="Menu Navigasi Utama KAWAL.AI"
+          initial={{ opacity: 0, y: -32 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -32 }}
+          transition={SPRING_TACTILE}
+          className="fixed inset-0 z-50 bg-[#FAF9F6] text-[#111827] flex flex-col justify-between p-5 sm:p-10 lg:p-14 overflow-y-auto"
         >
-          {/* Top Bar di dalam Overlay */}
-          <div className="flex items-center justify-between border-b border-white/10 pb-5">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-full bg-[#1a8750] text-white flex items-center justify-center font-black text-sm">
-                K
-              </div>
-              <span className="font-extrabold text-base tracking-tight text-white">
-                {brandName}
+          {/* Baris Atas Drawer */}
+          <div className="max-w-[1380px] w-full mx-auto flex items-center justify-between border-b-2 border-[#111827] pb-5">
+            <div>
+              <span className="font-black text-2xl tracking-tight text-[#111827]">
+                KAWAL<span className="text-[#B91C1C]">.AI</span>
               </span>
+              <p className="text-[18px] text-[#374151] font-medium">
+                Navigasi Cepat Ramah Lansia &amp; Disabilitas
+              </p>
             </div>
 
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.95 }}
+              transition={SPRING_TACTILE}
               onClick={onClose}
-              className="inline-flex items-center gap-2 bg-white/10 hover:bg-white text-white hover:text-[#0b0f10] text-xs sm:text-sm font-bold px-5 py-2.5 rounded-full transition-colors cursor-pointer active:scale-95 focus:outline-none focus:ring-2 focus:ring-white"
+              aria-label="Tutup menu navigasi (Tekan Escape)"
+              className="inline-flex items-center gap-2 min-h-[52px] min-w-[52px] px-5 py-3 rounded-xl bg-[#111827] hover:bg-[#B91C1C] text-[#FAF9F6] text-[18px] font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#B91C1C] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF9F6]"
             >
               <span>Tutup Menu</span>
-              <span>✕</span>
-            </button>
+              <X className="w-6 h-6" aria-hidden="true" />
+            </motion.button>
           </div>
 
-          {/* Grid Navigasi Utama (Staggered Reveal) */}
-          <div className="my-auto py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            {/* Kolom Kiri: Link Menu Besar (7 Kolom) */}
-            <nav className="lg:col-span-7 flex flex-col gap-3 sm:gap-5">
-              {mainNavItems.map((item, idx) => (
-                <div key={item.num} className="overflow-hidden">
+          {/* Daftar Menu Besar & Kartu Instruksi Relawan */}
+          <div className="max-w-[1380px] w-full mx-auto my-auto py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <nav
+              aria-label="Daftar halaman utama"
+              className="lg:col-span-7 flex flex-col gap-4"
+            >
+              {menuLinks.map((item, idx) => {
+                const IconComponent = item.icon;
+                return (
                   <motion.div
-                    initial={{ opacity: 0, y: 45 }}
+                    key={item.num}
+                    initial={{ opacity: 0, y: 24 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{
-                      delay: 0.15 + idx * 0.07,
-                      duration: 0.55,
-                      ease: EASE_AWWWARDS,
+                      ...SPRING_TACTILE,
+                      delay: 0.05 + idx * 0.06,
                     }}
                   >
                     <Link
                       href={item.href}
                       onClick={onClose}
-                      className="group flex items-center justify-between text-2xl sm:text-5xl font-black uppercase tracking-tight text-white hover:text-[#3fb877] transition-colors pb-3 border-b border-white/10"
+                      className="group flex items-start justify-between gap-4 p-5 rounded-2xl border-2 border-[#111827]/15 hover:border-[#111827] bg-white hover:bg-[#111827] text-[#111827] hover:text-[#FAF9F6] transition-all min-h-[88px] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#B91C1C]"
                     >
-                      <span className="group-hover:translate-x-3 transition-transform duration-300 inline-flex items-baseline gap-3">
-                        <span className="text-xs sm:text-sm font-mono text-[#3fb877]">
+                      <div className="flex items-start gap-4">
+                        <span className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-[#FAF9F6] text-[#111827] font-mono font-black text-[18px] border border-[#111827]/20 flex-shrink-0">
                           {item.num}
                         </span>
-                        <span>{item.title}</span>
-                      </span>
-                      <span className="text-xl sm:text-3xl text-white/40 group-hover:text-[#3fb877] group-hover:translate-x-1 group-hover:-translate-y-1 transition-all">
-                        ↗
-                      </span>
+                        <div>
+                          <span className="text-xl sm:text-3xl font-black tracking-tight flex items-center gap-2">
+                            <IconComponent
+                              className="w-6 h-6 text-[#B91C1C] group-hover:text-[#FCA5A5] flex-shrink-0"
+                              aria-hidden="true"
+                            />
+                            <span>{item.title}</span>
+                          </span>
+                          <p className="text-[18px] text-[#374151] group-hover:text-[#FAF9F6]/85 mt-1 leading-relaxed">
+                            {item.desc}
+                          </p>
+                        </div>
+                      </div>
+                      <ArrowUpRight
+                        className="w-7 h-7 flex-shrink-0 mt-1 group-hover:translate-x-1 group-hover:-translate-y-1 transition-transform"
+                        aria-hidden="true"
+                      />
                     </Link>
                   </motion.div>
-                </div>
-              ))}
-
-              {/* Tombol Pemicu Tur Cepat 20 Detik */}
-              {onOpenTour && (
-                <motion.button
-                  type="button"
-                  initial={{ opacity: 0, y: 30 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.45, duration: 0.5, ease: EASE_AWWWARDS }}
-                  onClick={() => {
-                    onClose();
-                    onOpenTour();
-                  }}
-                  className="text-left text-xl sm:text-3xl font-extrabold uppercase tracking-tight text-[#3fb877] hover:text-white transition-colors flex items-center gap-3 pt-3 cursor-pointer"
-                >
-                  <span>▶ Mulai Tur Cepat · 20 Detik (Interaktif)</span>
-                </motion.button>
-              )}
+                );
+              })}
             </nav>
 
-            {/* Kolom Kanan: Link Sekunder & Kartu Aksi Cepat (5 Kolom) */}
-            <div className="lg:col-span-5 flex flex-col justify-between gap-8 lg:pl-10 lg:border-l border-white/10">
-              <div className="flex flex-col gap-3">
-                <span className="text-xs uppercase font-mono tracking-widest text-[#3fb877] font-bold">
-                  Panduan &amp; Standar Keselamatan
+            {/* Kolom Kanan: Kartu Jaminan Privasi & Rumus Deterministik */}
+            <div className="lg:col-span-5 flex flex-col gap-5">
+              <div className="p-6 sm:p-8 rounded-2xl border-2 border-[#111827] bg-white shadow-md">
+                <span className="inline-block px-3.5 py-1 rounded-full bg-[#B91C1C] text-white text-sm font-bold uppercase tracking-wider mb-3">
+                  Standar Audit BNPB &amp; PUPR
                 </span>
-                <div className="flex flex-col gap-2 text-sm sm:text-base">
-                  <Link
-                    href="/sandbox"
-                    onClick={onClose}
-                    className="font-bold text-white/80 hover:text-white hover:translate-x-1 transition-all"
-                  >
-                    Simulasi Kamera HP (Kompresi &lt;150 KB)
-                  </Link>
-                  <Link
-                    href="/sandbox"
-                    onClick={onClose}
-                    className="font-bold text-white/80 hover:text-white hover:translate-x-1 transition-all"
-                  >
-                    Verifikasi Human-in-the-Loop Keluarga
-                  </Link>
-                  <Link
-                    href="/sandbox"
-                    onClick={onClose}
-                    className="font-bold text-white/80 hover:text-white hover:translate-x-1 transition-all"
-                  >
-                    Rumus Deterministik S_priority BNPB
-                  </Link>
-                </div>
-              </div>
-
-              {/* Kartu CTA Audit Langsung */}
-              <div className="bg-[#12181a] border border-white/15 p-6 rounded-2xl shadow-xl flex flex-col gap-3">
-                <span className="text-xs font-bold uppercase tracking-wider text-[#3fb877]">
-                  Siaga Bencana Inklusif · 100% Gratis
-                </span>
-                <p className="text-xs sm:text-sm text-white/80 leading-relaxed">
-                  Cek kesiapan kamar tidur lansia dan jalur kursi roda di rumah
-                  Anda kurang dari 3 menit tanpa menyimpan rekam medis pribadi.
+                <h3 className="text-2xl font-black text-[#111827]">
+                  Privasi Terjaga, Evakuasi Tepat Sasaran
+                </h3>
+                <p className="text-[18px] text-[#374151] leading-relaxed mt-3">
+                  KAWAL.AI tidak pernah menyebarkan diagnosis penyakit warga.
+                  Sistem menerjemahkan profil rumah menjadi instruksi tindakan
+                  nyata bagi tim siaga RT:
                 </p>
+                <div className="mt-4 p-4 rounded-xl bg-[#FAF9F6] border-2 border-[#B91C1C] flex items-center justify-between">
+                  <span className="text-[18px] font-black text-[#B91C1C]">
+                    Wajib 2 Relawan + 1 Kursi Roda
+                  </span>
+                  <span className="text-sm font-mono font-bold bg-[#111827] text-white px-2.5 py-1 rounded">
+                    PRIORITAS 1
+                  </span>
+                </div>
                 <Link
                   href="/sandbox"
                   onClick={onClose}
-                  className="inline-flex items-center justify-center gap-2 bg-[#1a8750] hover:bg-[#157343] text-white font-bold text-xs sm:text-sm py-3.5 px-5 rounded-xl shadow-lg transition active:scale-95 mt-1"
+                  className="mt-6 w-full inline-flex items-center justify-center gap-2 min-h-[54px] px-6 py-3.5 rounded-xl bg-[#B91C1C] hover:bg-[#991B1B] text-white text-[18px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#111827]"
                 >
-                  <span>Buka Aplikasi Audit Sekarang</span>
-                  <span>→</span>
+                  <span>Buka Sandbox Audit Sekarang</span>
+                  <ArrowUpRight className="w-5 h-5" aria-hidden="true" />
                 </Link>
               </div>
             </div>
           </div>
 
-          {/* Footer di dalam Menu */}
-          <div className="pt-5 border-t border-white/10 flex flex-wrap items-center justify-between text-xs text-white/60 gap-4">
-            <div className="flex flex-wrap items-center gap-4 font-medium">
-              <span>Standar Mitigasi BNPB &amp; PUPR</span>
-              <span>•</span>
-              <span>Arkavidia 11.0 — AI for Inclusive Access</span>
-            </div>
-
-            <div className="flex items-center gap-2 bg-white/5 border border-white/15 px-3 py-1 rounded-full text-xs font-bold text-white">
-              <span className="text-[#3fb877]">ID</span>
-              <span>/</span>
-              <span className="text-white/50">WCAG 2.1 AA</span>
-            </div>
+          {/* Footer Drawer */}
+          <div className="max-w-[1380px] w-full mx-auto pt-5 border-t-2 border-[#111827]/15 flex flex-wrap items-center justify-between gap-4 text-[18px] text-[#374151] font-medium">
+            <span>
+              Standar Aksesibilitas WCAG 2.1 AAA • Kontras Tinggi • Ramah Lansia
+            </span>
+            <span className="font-mono font-bold text-[#111827]">
+              Rumus Triase: S = 0.45V + 0.35H + 0.20C
+            </span>
           </div>
         </motion.div>
       )}
