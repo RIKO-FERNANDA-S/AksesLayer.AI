@@ -199,7 +199,7 @@ export function Hero() {
 
           {/* Dual CTA Tegas */}
           <div className="hero-cta-wrap lg:col-span-6 flex justify-start lg:justify-end">
-            <CTAButtons primaryHref="/sandbox" secondaryHref="/petugas/login" />
+            <CTAButtons primaryHref="/sandbox" secondaryHref="/login" />
           </div>
         </div>
       </div>

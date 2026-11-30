@@ -24,7 +24,7 @@ interface CTAButtonsProps {
  */
 export function CTAButtons({
   primaryHref = "/sandbox",
-  secondaryHref = "/petugas/login",
+  secondaryHref = "/login",
 }: CTAButtonsProps) {
   return (
     <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 w-full sm:w-auto">

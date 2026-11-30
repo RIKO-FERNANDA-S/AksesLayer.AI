@@ -75,7 +75,8 @@ export function Header({ menuOpen, setMenuOpen }: HeaderProps) {
             {[
               { label: "3 Pilar Fitur", href: "#pilar-fitur" },
               { label: "Simulasi Skor", href: "#simulasi-skor" },
-              { label: "Dasbor RT & BPBD", href: "/petugas/login" },
+              { label: "Masuk (3 Peran)", href: "/login" },
+              { label: "Daftar Baru", href: "/register" },
             ].map((item) => (
               <Link
                 key={item.label}

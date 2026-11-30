@@ -1,14 +1,13 @@
 // prisma/seed.ts
-import { PrismaClient } from "@prisma/client";
+import "dotenv/config";
+import { prisma } from "../src/lib/prisma";
 import { hashSecret } from "../lib/auth-security";
 
-const prisma = new PrismaClient();
-
 async function main() {
-  console.info("🌱 Memulai seeding database KAWAL.AI (3-Role Access & Privacy)...");
+  console.info("🌱 Memulai seeding database KAWAL.AI (Prisma v7 + 3-Role Access & Privacy)...");
 
   // 1. Seed 2 Official Accounts (RT05-RW02 & BPBD-SBY)
-  await prisma.officialAccount.upsert({
+  await (prisma as any).officialAccount.upsert({
     where: { officialId: "RT05-RW02" },
     update: {
       name: "Pengurus RT 05 / RW 02",
@@ -25,7 +24,7 @@ async function main() {
     },
   });
 
-  await prisma.officialAccount.upsert({
+  await (prisma as any).officialAccount.upsert({
     where: { officialId: "BPBD-SBY" },
     update: {
       name: "BPBD Kota Surabaya",
@@ -139,7 +138,7 @@ async function main() {
   ];
 
   for (const item of sampleHouseholds) {
-    const hh = await prisma.household.upsert({
+    const hh = await (prisma as any).household.upsert({
       where: { familyCode: item.familyCode },
       update: {
         rtCode: item.rtCode,
@@ -158,12 +157,12 @@ async function main() {
       },
     });
 
-    const existingNotes = await prisma.captureNote.count({
+    const existingNotes = await (prisma as any).captureNote.count({
       where: { householdId: hh.id },
     });
 
     if (existingNotes === 0) {
-      await prisma.captureNote.create({
+      await (prisma as any).captureNote.create({
         data: {
           householdId: hh.id,
           zone: item.zone,

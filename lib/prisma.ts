@@ -337,8 +337,13 @@ function getOptionalPrismaClient(): any | null {
   }
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { PrismaPg } = require("@prisma/adapter-pg");
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { PrismaClient } = require("@prisma/client");
-    globalForPrisma.prismaClient = new PrismaClient();
+    const adapter = new PrismaPg({
+      connectionString: process.env.DATABASE_URL,
+    });
+    globalForPrisma.prismaClient = new PrismaClient({ adapter });
     return globalForPrisma.prismaClient;
   } catch {
     globalForPrisma.prismaClient = null;
@@ -945,7 +950,7 @@ export const householdRepository = {
   },
 
   // ==========================================================================
-  // OFFICIAL STAFF AUTHENTICATION (RT & BPBD)
+  // OFFICIAL STAFF AUTHENTICATION & REGISTRATION (RT & BPBD)
   // ==========================================================================
   async findOfficialById(
     officialId: string
@@ -966,6 +971,55 @@ export const householdRepository = {
 
     const db = globalForPrisma.inMemoryDb;
     return db.officialAccounts.get(cleanId) || null;
+  },
+
+  async createOfficialAccount(params: {
+    officialId: string;
+    name: string;
+    role: "RT" | "BPBD";
+    areaCode: string;
+    passwordHash: string;
+  }): Promise<OfficialAccountModel> {
+    const cleanId = params.officialId.trim().toUpperCase();
+    const cleanArea = params.areaCode.trim().toUpperCase();
+    const prisma = getOptionalPrismaClient();
+
+    if (prisma) {
+      try {
+        const created = await prisma.officialAccount.upsert({
+          where: { officialId: cleanId },
+          update: {
+            name: params.name,
+            role: params.role,
+            areaCode: cleanArea,
+            passwordHash: params.passwordHash,
+          },
+          create: {
+            officialId: cleanId,
+            name: params.name,
+            role: params.role,
+            areaCode: cleanArea,
+            passwordHash: params.passwordHash,
+          },
+        });
+        return JSON.parse(JSON.stringify(created));
+      } catch (err) {
+        console.warn("[Prisma Fallback] Menyimpan akun petugas di memori:", err);
+      }
+    }
+
+    const db = globalForPrisma.inMemoryDb;
+    const account: OfficialAccountModel = {
+      id: generateCuid("off"),
+      officialId: cleanId,
+      name: params.name,
+      role: params.role,
+      areaCode: cleanArea,
+      passwordHash: params.passwordHash,
+      createdAt: new Date().toISOString(),
+    };
+    db.officialAccounts.set(cleanId, account);
+    return account;
   },
 
   // ==========================================================================
