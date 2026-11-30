@@ -1,7 +1,13 @@
 // app/api/notes/route.ts
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { z } from "zod";
 import { householdRepository } from "@/lib/prisma";
+import {
+  DEVICE_COOKIE_NAME,
+  DeviceSessionPayload,
+  verifyToken,
+} from "@/lib/auth-security";
 
 const UpdateNoteSchema = z.object({
   noteId: z.string().min(1, "ID Catatan wajib diisi"),
@@ -11,9 +17,9 @@ const UpdateNoteSchema = z.object({
 });
 
 /**
- * GET /api/notes?familyCode=KWL-482&householdId=...
- * Mengambil atau membuat Household beserta riwayat CaptureNote[] dan PersonalAdvisory[]
- * untuk mendukung Zero-Friction Identity ("Kode Rumah") & sinkronisasi lintas perangkat.
+ * GET /api/notes?familyCode=KWL-8X9P2&householdId=...
+ * Memeriksa keabsahan sessionVersion jika diakses dari perangkat sekunder,
+ * dan menyembunyikan pinHash dari response JSON.
  */
 export async function GET(req: Request) {
   try {
@@ -21,7 +27,8 @@ export async function GET(req: Request) {
     const familyCode = searchParams.get("familyCode") || undefined;
     const householdId = searchParams.get("householdId") || undefined;
     const rtCode = searchParams.get("rtCode") || undefined;
-    const vulnerabilityType = searchParams.get("vulnerabilityType") || undefined;
+    const vulnerabilityType =
+      searchParams.get("vulnerabilityType") || undefined;
 
     const household = await householdRepository.findOrCreateHousehold({
       familyCode,
@@ -30,10 +37,39 @@ export async function GET(req: Request) {
       vulnerabilityType,
     });
 
+    // Cek apakah sesi perangkat sekunder telah dicabut (sessionVersion meningkat)
+    const cookieStore = await cookies();
+    const deviceCookie = cookieStore.get(DEVICE_COOKIE_NAME)?.value;
+    const tokenPayload = verifyToken<DeviceSessionPayload>(deviceCookie);
+
+    if (
+      tokenPayload &&
+      tokenPayload.householdId === household.id &&
+      !tokenPayload.isPrimary &&
+      tokenPayload.sessionVersion < household.sessionVersion
+    ) {
+      cookieStore.delete(DEVICE_COOKIE_NAME);
+      return NextResponse.json(
+        {
+          error:
+            "Sesi perangkat ini telah diakhiri oleh pemilik rumah utama. Silakan masukkan kembali Kode Rumah dan PIN.",
+          revoked: true,
+        },
+        { status: 401 }
+      );
+    }
+
+    const sanitizedHousehold = {
+      ...household,
+      pinHash: undefined,
+      hasPin: Boolean(household.pinHash),
+    };
+
     return NextResponse.json({
-      household,
+      household: sanitizedHousehold,
       notes: household.notes,
-      latestAdvisory: household.advisories[0] || household.notes[0]?.advisory || null,
+      latestAdvisory:
+        household.advisories[0] || household.notes[0]?.advisory || null,
     });
   } catch (err: unknown) {
     console.error("[Notes API GET] Error:", err);
@@ -47,11 +83,6 @@ export async function GET(req: Request) {
   }
 }
 
-/**
- * PATCH /api/notes
- * Memperbarui catatan tambahan keluarga (userNote), status perbaikan (isResolved),
- * dan skor sesudah perbaikan (scoreAfter) secara real-time.
- */
 export async function PATCH(req: Request) {
   try {
     const rawBody = await req.json();
@@ -81,9 +112,35 @@ export async function PATCH(req: Request) {
       );
     }
 
+    // Cek pencabutan perangkat sekunder
+    const cookieStore = await cookies();
+    const deviceCookie = cookieStore.get(DEVICE_COOKIE_NAME)?.value;
+    const tokenPayload = verifyToken<DeviceSessionPayload>(deviceCookie);
+
+    if (
+      tokenPayload &&
+      tokenPayload.householdId === updated.household.id &&
+      !tokenPayload.isPrimary &&
+      tokenPayload.sessionVersion < updated.household.sessionVersion
+    ) {
+      cookieStore.delete(DEVICE_COOKIE_NAME);
+      return NextResponse.json(
+        {
+          error:
+            "Sesi perangkat ini telah diakhiri oleh pemilik rumah utama.",
+          revoked: true,
+        },
+        { status: 401 }
+      );
+    }
+
     return NextResponse.json({
       note: updated.note,
-      household: updated.household,
+      household: {
+        ...updated.household,
+        pinHash: undefined,
+        hasPin: Boolean(updated.household.pinHash),
+      },
     });
   } catch (err: unknown) {
     console.error("[Notes API PATCH] Error:", err);

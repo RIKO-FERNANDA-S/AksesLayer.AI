@@ -24,7 +24,7 @@ interface CTAButtonsProps {
  */
 export function CTAButtons({
   primaryHref = "/sandbox",
-  secondaryHref = "/sandbox",
+  secondaryHref = "/petugas/login",
 }: CTAButtonsProps) {
   return (
     <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 w-full sm:w-auto">
@@ -63,7 +63,7 @@ export function CTAButtons({
             className="w-6 h-6 flex-shrink-0"
             aria-hidden="true"
           />
-          <span>Lihat Dasbor Admin RT</span>
+          <span>Lihat Dasbor RT &amp; BPBD</span>
         </Link>
       </motion.div>
     </div>

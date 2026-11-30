@@ -9,16 +9,19 @@ datasource db {
 }
 
 model Household {
-  id                String             @id @default(cuid())
-  familyCode        String             @unique
-  rtCode            String             @default("RT-01")
-  vulnerabilityType String
-  companionCount    Int                @default(1)
-  latestScore       Int                @default(0)
-  notes             CaptureNote[]
-  advisories        PersonalAdvisory[]
-  createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
+  id                   String             @id @default(cuid())
+  familyCode           String             @unique
+  pinHash              String?
+  sessionVersion       Int                @default(1)
+  publicLogisticsLabel String             @default("Perlu pendampingan standar")
+  rtCode               String             @default("RT05-RW02")
+  vulnerabilityType    String
+  companionCount       Int                @default(1)
+  latestScore          Int                @default(0)
+  notes                CaptureNote[]
+  advisories           PersonalAdvisory[]
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
 }
 
 model CaptureNote {
@@ -45,4 +48,14 @@ model PersonalAdvisory {
   personalMessage String
   priorityActions Json        // Array of 3 concrete, actionable Indonesian steps
   createdAt       DateTime    @default(now())
+}
+
+model OfficialAccount {
+  id           String   @id @default(cuid())
+  officialId   String   @unique
+  name         String
+  role         String   // "RT" | "BPBD"
+  areaCode     String
+  passwordHash String
+  createdAt    DateTime @default(now())
 }
