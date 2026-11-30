@@ -225,7 +225,7 @@ export function InteractiveSimulationSection() {
           <div className="p-5 rounded-2xl bg-[#111827] text-[#FAF9F6] space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-mono uppercase tracking-wider text-[#FAF9F6]/80">
-                Kartu Dispatch Dasbor RT &amp; BPBD
+                Kartu Dispatch Dasbor Pengurus RT
               </span>
               <Accessibility className="w-5 h-5 text-[#FCA5A5]" aria-hidden="true" />
             </div>

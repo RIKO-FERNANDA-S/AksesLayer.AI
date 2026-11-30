@@ -36,7 +36,7 @@ export function EditorialFooter() {
               href="/sandbox"
               className="inline-flex items-center justify-center gap-3 min-h-[56px] px-7 py-4 rounded-2xl border-2 border-[#111827] bg-white hover:bg-[#111827] text-[#111827] hover:text-[#FAF9F6] text-[18px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#B91C1C]"
             >
-              <span>Lihat Dasbor RT &amp; BPBD</span>
+              <span>Lihat Dasbor Admin RT</span>
             </Link>
           </div>
         </div>
@@ -56,7 +56,7 @@ export function EditorialFooter() {
               Sistem Triase Kerentanan Spasial &amp; Evakuasi Bencana Inklusif.
               Dirancang dengan standar keterbacaan tinggi (WCAG 2.1 AAA) untuk
               lansia, penyandang disabilitas, keluarga, dan relawan tanggap
-              darurat.
+              darurat RT.
             </p>
           </div>
 
@@ -71,7 +71,7 @@ export function EditorialFooter() {
 
           <div className="md:col-span-3 space-y-2 text-[18px]">
             <h3 className="font-bold text-white uppercase text-sm tracking-wider font-mono">
-              Akses Cepat
+              Akses Cepat (2 Role Utama)
             </h3>
             <div>
               <Link
@@ -86,15 +86,7 @@ export function EditorialFooter() {
                 href="/sandbox"
                 className="inline-block py-1 text-[#FAF9F6]/85 hover:text-white underline"
               >
-                Dasbor Prioritas RT
-              </Link>
-            </div>
-            <div>
-              <Link
-                href="/sandbox"
-                className="inline-block py-1 text-[#FAF9F6]/85 hover:text-white underline"
-              >
-                Analitik BPBD &amp; CSR
+                Mode Admin RT (Prioritas Evakuasi)
               </Link>
             </div>
           </div>

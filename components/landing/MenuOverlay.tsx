@@ -48,8 +48,8 @@ export function MenuOverlay({ isOpen, onClose }: MenuOverlayProps) {
     },
     {
       num: "02",
-      title: "Lihat Dasbor Prioritas RT & BPBD",
-      desc: "Pantau peta penjemputan warga rentan & kebutuhan kursi roda/relawan",
+      title: "Lihat Dasbor Prioritas Admin RT",
+      desc: "Pantau daftar prioritas penjemputan warga rentan & kebutuhan kursi roda/relawan RT",
       href: "/sandbox",
       icon: Users,
     },

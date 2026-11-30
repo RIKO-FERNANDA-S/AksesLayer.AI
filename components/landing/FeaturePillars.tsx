@@ -45,15 +45,15 @@ const PILLARS = [
   {
     number: "03",
     badge: "Privacy-by-Design Evacuation Dispatch",
-    title: "Dasbor Prioritas Penjemputan RT & BPBD",
+    title: "Dasbor Prioritas Penjemputan Pengurus RT",
     description:
-      "Melindungi martabat dan privasi warga rentan. Pengurus RT dan BPBD tidak pernah melihat diagnosis medis pribadi, melainkan langsung menerima daftar prioritas evakuasi beserta jumlah personel dan alat bantu yang dibutuhkan.",
+      "Melindungi martabat dan privasi warga rentan. Pengurus dan relawan RT tidak pernah melihat diagnosis medis pribadi, melainkan langsung menerima daftar prioritas evakuasi beserta jumlah personel dan alat bantu yang dibutuhkan.",
     highlights: [
       "Output operasional tegas: 'Wajib 2 Relawan + 1 Kursi Roda'",
-      "Pemetaan rumah prioritas merah, kuning, dan hijau untuk regu penjemput",
-      "Analitik kesiapsiagaan lingkungan sebelum dan sesudah mitigasi warga",
+      "Pemetaan rumah prioritas merah, kuning, dan hijau untuk regu penjemput RT",
+      "Pantauan kesiapsiagaan warga lingkungan RT sebelum dan sesudah perbaikan mandiri",
     ],
-    ctaLabel: "Buka Dasbor Prioritas RT & BPBD",
+    ctaLabel: "Buka Dasbor Prioritas Admin RT",
     icon: ShieldAlert,
   },
 ];

@@ -18,11 +18,10 @@ import { HAZARD_CATALOG, HazardCode } from "@/lib/hazard-catalog";
 import {
   HouseholdRecord,
   INITIAL_SEED_HOUSEHOLDS,
-  InterventionItem,
 } from "@/lib/seed-data";
 import { compressImageToCanvas, compressVideoFrameToCanvas } from "@/lib/image-compress";
 
-type DemoRole = "WARGA" | "ADMIN_RT" | "ADMIN_BPBD";
+type DemoRole = "WARGA" | "ADMIN_RT";
 
 export default function InclusiveMitigationApp() {
   // Navigation Role Switcher State
@@ -303,7 +302,7 @@ export default function InclusiveMitigationApp() {
       };
 
       setHouseholds((prev) => [liveRecord, ...prev.filter((h) => h.id !== "HH-LIVE-001")]);
-      setSyncNotice("Data audit spasial berhasil disinkronisasi ke Dashboard Admin RT dan BPBD/CSR!");
+      setSyncNotice("Data audit spasial berhasil disinkronisasi ke Dashboard Admin RT!");
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : "Terjadi kesalahan saat memproses data.");
     } finally {
@@ -371,78 +370,18 @@ export default function InclusiveMitigationApp() {
     }));
   };
 
-  // Simulasi Donasi / Pemenuhan Kebutuhan Logistik (Mode Admin BPBD/CSR)
-  const toggleInterventionFulfillment = (householdId: string, interventionId: string) => {
-    setHouseholds((prev) =>
-      prev.map((h) => {
-        if (h.id === householdId) {
-          const updatedInterventions = h.interventions.map((item) =>
-            item.id === interventionId
-              ? {
-                  ...item,
-                  is_fulfilled: !item.is_fulfilled,
-                  sponsor: !item.is_fulfilled ? "CSR Mitra Tanggap Bencana" : undefined,
-                }
-              : item
-          );
-          return { ...h, interventions: updatedInterventions };
-        }
-        return h;
-      })
-    );
-  };
-
-  // Agregasi Data Statistik untuk Mode Admin BPBD / CSR
-  const bpbdStats = useMemo(() => {
+  // Agregasi Data Statistik Ringkas untuk Mode Admin RT
+  const rtStats = useMemo(() => {
     const totalCount = households.length;
     const criticalCount = households.filter((h) => h.priority_category === "CRITICAL_PRIORITY").length;
     const highCount = households.filter((h) => h.priority_category === "HIGH_PRIORITY").length;
     const moderateCount = households.filter((h) => h.priority_category === "MODERATE").length;
-
-    const avgInitialScore =
-      totalCount > 0
-        ? Number((households.reduce((acc, h) => acc + h.initial_score, 0) / totalCount).toFixed(1))
-        : 0;
-
-    const avgCurrentScore =
-      totalCount > 0
-        ? Number((households.reduce((acc, h) => acc + h.current_score, 0) / totalCount).toFixed(1))
-        : 0;
-
-    const totalRiskReductionPercent =
-      avgInitialScore > 0
-        ? Number((((avgInitialScore - avgCurrentScore) / avgInitialScore) * 100).toFixed(1))
-        : 0;
-
-    // Kebutuhan Logistik Keseluruhan
-    let totalInterventions = 0;
-    let fulfilledInterventions = 0;
-    let totalFundingRequired = 0;
-    let totalFundingFulfilled = 0;
-
-    households.forEach((h) => {
-      h.interventions.forEach((item) => {
-        totalInterventions += 1;
-        totalFundingRequired += item.estimated_cost_idr;
-        if (item.is_fulfilled) {
-          fulfilledInterventions += 1;
-          totalFundingFulfilled += item.estimated_cost_idr;
-        }
-      });
-    });
 
     return {
       totalCount,
       criticalCount,
       highCount,
       moderateCount,
-      avgInitialScore,
-      avgCurrentScore,
-      totalRiskReductionPercent,
-      totalInterventions,
-      fulfilledInterventions,
-      totalFundingRequired,
-      totalFundingFulfilled,
     };
   }, [households]);
 
@@ -480,7 +419,7 @@ export default function InclusiveMitigationApp() {
             </div>
           </div>
 
-          {/* Quick Role Switcher */}
+          {/* Quick Role Switcher (Hanya Mode Warga & Mode Admin RT) */}
           <div className="flex items-center bg-slate-800/80 p-1 rounded-xl border border-slate-700/60 text-xs">
             <button
               type="button"
@@ -505,20 +444,6 @@ export default function InclusiveMitigationApp() {
               <span>Mode Admin RT</span>
               <span className="bg-red-500/40 text-[10px] px-1.5 py-0.2 rounded-full font-bold">
                 {households.length}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveRole("ADMIN_BPBD")}
-              className={`px-3 py-1.5 rounded-lg font-medium transition cursor-pointer flex items-center gap-1.5 ${
-                activeRole === "ADMIN_BPBD"
-                  ? "bg-red-600 text-white shadow-sm font-semibold"
-                  : "text-slate-300 hover:text-white"
-              }`}
-            >
-              <span>Mode BPBD / CSR</span>
-              <span className="bg-emerald-500/30 text-emerald-300 text-[10px] px-1.5 py-0.2 rounded-full font-bold">
-                Agregat
               </span>
             </button>
           </div>
@@ -1167,15 +1092,15 @@ export default function InclusiveMitigationApp() {
             {/* QUICK STAT PILLS */}
             <div className="flex items-center gap-2 text-xs">
               <div className="bg-slate-800 px-3 py-2 rounded-xl border border-slate-700 text-center">
-                <div className="text-red-400 font-black text-base">{bpbdStats.criticalCount}</div>
+                <div className="text-red-400 font-black text-base">{rtStats.criticalCount}</div>
                 <div className="text-[10px] text-slate-400">Prioritas Kritis</div>
               </div>
               <div className="bg-slate-800 px-3 py-2 rounded-xl border border-slate-700 text-center">
-                <div className="text-amber-400 font-black text-base">{bpbdStats.highCount}</div>
+                <div className="text-amber-400 font-black text-base">{rtStats.highCount}</div>
                 <div className="text-[10px] text-slate-400">Prioritas Tinggi</div>
               </div>
               <div className="bg-slate-800 px-3 py-2 rounded-xl border border-slate-700 text-center">
-                <div className="text-emerald-400 font-black text-base">{bpbdStats.moderateCount}</div>
+                <div className="text-emerald-400 font-black text-base">{rtStats.moderateCount}</div>
                 <div className="text-[10px] text-slate-400">Moderat/Aman</div>
               </div>
             </div>
@@ -1205,7 +1130,7 @@ export default function InclusiveMitigationApp() {
                     : "bg-red-50 text-red-700 hover:bg-red-100"
                 }`}
               >
-                Kritis Merah ({bpbdStats.criticalCount})
+                Kritis Merah ({rtStats.criticalCount})
               </button>
               <button
                 type="button"
@@ -1216,7 +1141,7 @@ export default function InclusiveMitigationApp() {
                     : "bg-amber-50 text-amber-700 hover:bg-amber-100"
                 }`}
               >
-                Tinggi Kuning ({bpbdStats.highCount})
+                Tinggi Kuning ({rtStats.highCount})
               </button>
               <button
                 type="button"
@@ -1227,7 +1152,7 @@ export default function InclusiveMitigationApp() {
                     : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
                 }`}
               >
-                Moderat Hijau ({bpbdStats.moderateCount})
+                Moderat Hijau ({rtStats.moderateCount})
               </button>
             </div>
 
@@ -1360,172 +1285,6 @@ export default function InclusiveMitigationApp() {
                 </div>
               );
             })}
-          </div>
-        </main>
-      )}
-
-      {/* ========================================================================= */}
-      {/* 3. TAMPILAN MODE ADMIN BPBD / CSR (AGREGAT STATISTIK & IMPACT MITIGASI)  */}
-      {/* ========================================================================= */}
-      {activeRole === "ADMIN_BPBD" && (
-        <main className="max-w-6xl mx-auto px-4 mt-6 space-y-6">
-          {/* HEADER BPBD / CSR */}
-          <div className="bg-slate-900 text-white rounded-2xl p-6 shadow-md border border-slate-800 flex flex-col md:flex-row justify-between md:items-center gap-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xl">📊</span>
-                <h2 className="text-lg font-bold text-white">
-                  Dashboard Agregat Kesiapsiagaan: BPBD &amp; Mitra CSR
-                </h2>
-                <span className="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-full font-bold">
-                  Wilayah RT 04 / RW 02 Petamburan
-                </span>
-              </div>
-              <p className="text-xs text-slate-300 mt-1 max-w-2xl">
-                Pantauan metrik dampak intervensi mitigasi sebelum vs sesudah (*Before-After*), distribusi tingkat risiko lingkungan, dan penyaluran alokasi logistik CSR tepat sasaran.
-              </p>
-            </div>
-
-            <div className="text-xs text-slate-400 text-left md:text-right">
-              <div>Total Anggaran Terhimpun:</div>
-              <div className="text-lg font-black text-emerald-400">
-                Rp {bpbdStats.totalFundingFulfilled.toLocaleString("id-ID")}
-              </div>
-            </div>
-          </div>
-
-          {/* 4 KARTU STATISTIK UTAMA (IMPACT & RISK REDUCTION) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* KPI 1: PERSENTASE PENURUNAN RISIKO */}
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-1">
-              <span className="text-xs text-slate-500 font-semibold block">
-                Penurunan Risiko Lingkungan
-              </span>
-              <div className="text-3xl font-black text-emerald-600">
-                {bpbdStats.totalRiskReductionPercent}%
-              </div>
-              <p className="text-[11px] text-slate-500 pt-1">
-                Dihitung dari selisih skor awal vs sesudah perbaikan fisik mandiri &amp; CSR.
-              </p>
-            </div>
-
-            {/* KPI 2: RATA-RATA SKOR BEFORE VS AFTER */}
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-1">
-              <span className="text-xs text-slate-500 font-semibold block">
-                Rata-rata Skor Risiko (Before &rarr; After)
-              </span>
-              <div className="text-2xl font-black text-slate-900 flex items-center gap-2">
-                <span className="text-red-600 line-through text-xl">{bpbdStats.avgInitialScore}</span>
-                <span>&rarr;</span>
-                <span className="text-emerald-600 text-3xl">{bpbdStats.avgCurrentScore}</span>
-              </div>
-              <p className="text-[11px] text-slate-500 pt-1">
-                Dari target standar aman BNPB (Skor &lt; 50).
-              </p>
-            </div>
-
-            {/* KPI 3: POPULASI RENTAN TERDATA */}
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-1">
-              <span className="text-xs text-slate-500 font-semibold block">
-                Warga Rentan Terdata
-              </span>
-              <div className="text-3xl font-black text-slate-900">
-                {bpbdStats.totalCount} <span className="text-sm font-normal text-slate-500">Rumah</span>
-              </div>
-              <div className="flex items-center gap-1.5 text-[11px] text-slate-500 pt-1">
-                <span className="text-red-600 font-bold">{bpbdStats.criticalCount} Kritis</span> &bull;
-                <span className="text-amber-600 font-bold">{bpbdStats.highCount} Tinggi</span> &bull;
-                <span className="text-emerald-600 font-bold">{bpbdStats.moderateCount} Moderat</span>
-              </div>
-            </div>
-
-            {/* KPI 4: TINGKAT PEMENUHAN LOGISTIK */}
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-1">
-              <span className="text-xs text-slate-500 font-semibold block">
-                Realisasi Bantuan Logistik CSR
-              </span>
-              <div className="text-3xl font-black text-blue-600">
-                {bpbdStats.fulfilledInterventions} / {bpbdStats.totalInterventions}
-              </div>
-              <p className="text-[11px] text-slate-500 pt-1">
-                Paket ramp, siku besi, dan anti-slip tersalurkan ke rumah warga.
-              </p>
-            </div>
-          </div>
-
-          {/* TABEL LOGISTIK INTERVENSI & CSR SPONSORSHIP MATRIX */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
-            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2 border-b border-slate-100 pb-3">
-              <div>
-                <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
-                  <span>📦</span> Matriks Kebutuhan Logistik Mitigasi &amp; CSR Sponsorship
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Daftar intervensi fisik spesifik hasil audit spasial yang dapat didanai oleh program CSR perusahaan atau anggaran BPBD.
-                </p>
-              </div>
-              <div className="text-xs text-slate-500">
-                Kebutuhan Dana Sisa: <strong className="text-red-600">Rp {(bpbdStats.totalFundingRequired - bpbdStats.totalFundingFulfilled).toLocaleString("id-ID")}</strong>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-slate-50 text-slate-700 uppercase font-bold border-b border-slate-200">
-                  <tr>
-                    <th className="py-3 px-4">Penerima &amp; Lokasi</th>
-                    <th className="py-3 px-4">Kebutuhan Item Logistik</th>
-                    <th className="py-3 px-4">Estimasi Biaya</th>
-                    <th className="py-3 px-4">Status &amp; Mitra Sponsor</th>
-                    <th className="py-3 px-4 text-right">Aksi Alokasi</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {households.map((h) =>
-                    h.interventions.map((item) => (
-                      <tr key={item.id} className="hover:bg-slate-50/60 transition">
-                        <td className="py-3 px-4">
-                          <strong className="block text-slate-900">{h.resident_name}</strong>
-                          <span className="text-slate-500 text-[11px]">{h.address_rt}</span>
-                        </td>
-                        <td className="py-3 px-4">
-                          <span className="font-semibold text-slate-800 block">{item.label}</span>
-                          <span className="text-[10px] text-slate-500 font-mono">Kode: {item.type}</span>
-                        </td>
-                        <td className="py-3 px-4 font-semibold text-slate-800">
-                          Rp {item.estimated_cost_idr.toLocaleString("id-ID")}
-                        </td>
-                        <td className="py-3 px-4">
-                          {item.is_fulfilled ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[11px]">
-                              <span>✓ Terpenuhi</span>
-                              {item.sponsor && <span className="font-normal">({item.sponsor})</span>}
-                            </span>
-                          ) : (
-                            <span className="inline-block px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 font-bold text-[11px]">
-                              Menunggu Alokasi
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3 px-4 text-right">
-                          <button
-                            type="button"
-                            onClick={() => toggleInterventionFulfillment(h.id, item.id)}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-                              item.is_fulfilled
-                                ? "bg-slate-200 text-slate-700 hover:bg-slate-300"
-                                : "bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm"
-                            }`}
-                          >
-                            {item.is_fulfilled ? "Batalkan" : "Alokasikan CSR"}
-                          </button>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
           </div>
         </main>
       )}

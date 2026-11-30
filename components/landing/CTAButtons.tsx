@@ -63,7 +63,7 @@ export function CTAButtons({
             className="w-6 h-6 flex-shrink-0"
             aria-hidden="true"
           />
-          <span>Lihat Dasbor RT &amp; BPBD</span>
+          <span>Lihat Dasbor Admin RT</span>
         </Link>
       </motion.div>
     </div>

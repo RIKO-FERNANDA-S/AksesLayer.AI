@@ -193,7 +193,7 @@ export function Hero() {
               Sistem triase kerentanan spasial berbasis kamera HP untuk
               mendeteksi rintangan kamar tidur dan jalur kursi roda secara
               akurat, diverifikasi langsung oleh keluarga, serta terhubung ke
-              relawan RT &amp; BPBD tanpa mengekspos rekam medis.
+              relawan &amp; Pengurus RT tanpa mengekspos rekam medis.
             </p>
           </div>
 
@@ -308,7 +308,7 @@ export function Hero() {
               Kebutuhan Penjemputan Tanpa Rekam Medis
             </h2>
             <p className="text-[18px] text-[#FAF9F6]/90 mt-1.5 leading-relaxed">
-              Dasbor RT &amp; BPBD hanya menerima instruksi logistik evakuasi
+              Dasbor Pengurus RT hanya menerima instruksi logistik evakuasi
               tanpa membocorkan riwayat penyakit penghuni rumah:
             </p>
           </div>
