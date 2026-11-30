@@ -15,8 +15,8 @@ import {
  * - TIDAK PERNAH mengambil atau mengirimkan aiObservationNote, userNote, atau pinHash
  */
 export async function GET() {
+  const cookieStore = await cookies();
   try {
-    const cookieStore = await cookies();
     const token = cookieStore.get(STAFF_COOKIE_NAME)?.value;
     const session = verifyToken<StaffSessionPayload>(token);
 

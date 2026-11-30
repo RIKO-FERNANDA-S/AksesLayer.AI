@@ -120,7 +120,7 @@ const globalForPrisma = globalThis as unknown as {
 };
 
 function createSeedDatabase(): InMemoryDatabase {
-  const nowIso = new Date().toISOString();
+  const nowIso = "2026-11-30T08:00:00.000Z";
 
   // 1. Seed 2 Official Accounts (RT05-RW02 & BPBD-SBY)
   const officialAccounts = new Map<string, OfficialAccountModel>([

@@ -1,5 +1,5 @@
 // app/dashboard/rt/page.tsx
-import React from "react";
+import React, { Suspense } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import {
@@ -8,15 +8,16 @@ import {
   verifyToken,
 } from "@/lib/auth-security";
 import { householdRepository } from "@/lib/prisma";
+import { AccessibleSuspenseFallback } from "@/components/ui/AccessibleSuspenseFallback";
 import { RtDashboardClient } from "./RtDashboardClient";
 
-export default async function RtDashboardPage() {
+async function RtDashboardContent() {
   const cookieStore = await cookies();
   const token = cookieStore.get(STAFF_COOKIE_NAME)?.value;
   const session = verifyToken<StaffSessionPayload>(token);
 
   if (!session) {
-    redirect("/petugas/login");
+    redirect("/login");
   }
 
   // Strict RBAC: Akun BPBD dilarang mengakses rincian unit rumah tangga tingkat RT
@@ -33,5 +34,20 @@ export default async function RtDashboardPage() {
       official={session}
       initialHouseholds={initialHouseholds}
     />
+  );
+}
+
+export default function RtDashboardPage() {
+  return (
+    <Suspense
+      fallback={
+        <AccessibleSuspenseFallback
+          title="Dasbor Siaga Pengurus RT"
+          message="Memuat daftar prioritas evakuasi wilayah..."
+        />
+      }
+    >
+      <RtDashboardContent />
+    </Suspense>
   );
 }

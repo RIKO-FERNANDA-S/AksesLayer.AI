@@ -15,8 +15,8 @@ import {
  * - TIDAK PERNAH mengirimkan daftar catatan rumah individu, Kode Rumah, atau catatan keluarga
  */
 export async function GET() {
+  const cookieStore = await cookies();
   try {
-    const cookieStore = await cookies();
     const token = cookieStore.get(STAFF_COOKIE_NAME)?.value;
     const session = verifyToken<StaffSessionPayload>(token);
 
