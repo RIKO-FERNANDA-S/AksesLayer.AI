@@ -78,6 +78,9 @@ export const AuditRequestSchema = z.object({
   healthy_helpers_count: z.number().int().min(0).max(10).default(0),
   resident_name: z.string().default("Warga Rentan"),
   neighborhood_id: z.string().default("RT 03 / RW 05"),
+  household_id: z.string().optional().nullable(),
+  family_code: z.string().optional().nullable(),
+  user_note: z.string().optional().nullable(),
 });
 export type AuditRequest = z.infer<typeof AuditRequestSchema>;
 

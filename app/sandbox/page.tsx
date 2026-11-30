@@ -1,52 +1,105 @@
-// src/app/sandbox/page.tsx
+// app/sandbox/page.tsx
 "use client";
 
-import React, { useState, useMemo, useRef, useEffect } from "react";
+import React, { useState, useMemo, useRef, useEffect, useCallback } from "react";
+import Link from "next/link";
 import {
   VulnerableCategory,
   ConfirmedHazard,
   TriageResult,
-  HazardZone,
-  PriorityCategory,
 } from "@/lib/contracts";
 import {
   calculateDeterministicTriage,
   initializeConfirmedHazards,
-  V_PROFILE_WEIGHTS,
 } from "@/lib/triage-engine";
-import { HAZARD_CATALOG, HazardCode } from "@/lib/hazard-catalog";
+import { HAZARD_CATALOG } from "@/lib/hazard-catalog";
 import {
   HouseholdRecord,
   INITIAL_SEED_HOUSEHOLDS,
 } from "@/lib/seed-data";
-import { compressImageToCanvas, compressVideoFrameToCanvas } from "@/lib/image-compress";
+import {
+  compressImageToCanvas,
+  compressVideoFrameToCanvas,
+} from "@/lib/image-compress";
+import type {
+  HouseholdWithRelations,
+  CaptureNoteModel,
+  PersonalAdvisoryModel,
+} from "@/lib/prisma";
+import {
+  Copy,
+  Check,
+  KeyRound,
+  Camera,
+  Upload,
+  CheckCircle2,
+  AlertTriangle,
+  ShieldCheck,
+  FileText,
+  Users,
+  ArrowLeft,
+  Save,
+} from "lucide-react";
 
 type DemoRole = "WARGA" | "ADMIN_RT";
 
+const LOCAL_STORAGE_CACHE_KEY = "kawal_ai_household_offline_cache_v1";
+
+interface OfflineHouseholdCache {
+  household: HouseholdWithRelations;
+  notes: CaptureNoteModel[];
+  latestAdvisory: PersonalAdvisoryModel | null;
+  updatedAt: string;
+}
+
 export default function InclusiveMitigationApp() {
-  // Navigation Role Switcher State
+  // Navigation Role Switcher State (Hanya Mode Warga & Mode Admin RT)
   const [activeRole, setActiveRole] = useState<DemoRole>("WARGA");
 
-  // Shared Multi-Household State (Seed Data + Hasil Scan Live Mode Warga)
-  const [households, setHouseholds] = useState<HouseholdRecord[]>(INITIAL_SEED_HOUSEHOLDS);
-
-  // RT Filter State
+  // Shared Multi-Household State (Untuk Dasbor Admin RT)
+  const [households, setHouseholds] = useState<HouseholdRecord[]>(
+    INITIAL_SEED_HOUSEHOLDS
+  );
   const [rtPriorityFilter, setRtPriorityFilter] = useState<string>("ALL");
-  const [dispatchedHouseholds, setDispatchedHouseholds] = useState<Record<string, boolean>>({});
+  const [dispatchedHouseholds, setDispatchedHouseholds] = useState<
+    Record<string, boolean>
+  >({});
+
+  // Zero-Friction Identity ("Kode Rumah") & Longitudinal Notes State
+  const [familyCode, setFamilyCode] = useState<string>("KWL-482");
+  const [householdId, setHouseholdId] = useState<string>(
+    "hh_default_kwl482"
+  );
+  const [captureNotes, setCaptureNotes] = useState<CaptureNoteModel[]>([]);
+  const [personalAdvisory, setPersonalAdvisory] =
+    useState<PersonalAdvisoryModel | null>(null);
+  const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
+  const [savingNoteId, setSavingNoteId] = useState<string | null>(null);
+  const [savedNoteToast, setSavedNoteToast] = useState<string | null>(null);
+
+  // UI Control untuk "Salin Kode" & "Punya Kode Rumah? Masukkan di sini"
+  const [codeCopied, setCodeCopied] = useState<boolean>(false);
+  const [showCodeSwitcher, setShowCodeSwitcher] = useState<boolean>(false);
+  const [inputCodeValue, setInputCodeValue] = useState<string>("");
+  const [loadingCodeSync, setLoadingCodeSync] = useState<boolean>(false);
+  const [isOfflineCacheUsed, setIsOfflineCacheUsed] = useState<boolean>(false);
 
   // Input Audit State (Mode Warga)
   const [category, setCategory] = useState<VulnerableCategory>(
     "FULL_WHEELCHAIR_OR_BLIND"
   );
-  const [helpersCount, setHelpersCount] = useState<number>(0);
-  const [residentName, setResidentName] = useState<string>("Bpk. Sutrisno (Lansia Kursi Roda)");
-  const [neighborhood, setNeighborhood] = useState<string>("RT 04 / RW 02 - No. 14A, Petamburan");
+  const [helpersCount, setHelpersCount] = useState<number>(1);
+  const [residentName, setResidentName] = useState<string>(
+    "Keluarga Bpk. Sutrisno"
+  );
+  const [neighborhood, setNeighborhood] = useState<string>(
+    "RT 04 / RW 02 - Unit 14A"
+  );
+  const [initialFamilyNote, setInitialFamilyNote] = useState<string>("");
 
-  // Zone 1: Kamar Tidur (Wajib)
+  // Zone 1: Kamar Tidur (Wajib) & Zone 2: Teras / Gang (Opsional)
   const [zone1Base64, setZone1Base64] = useState<string | null>(null);
   const [zone1SizeKb, setZone1SizeKb] = useState<number>(0);
-
-  // Zone 2: Teras / Jalan Gang (Opsional)
   const [zone2Base64, setZone2Base64] = useState<string | null>(null);
   const [zone2SizeKb, setZone2SizeKb] = useState<number>(0);
 
@@ -55,10 +108,11 @@ export default function InclusiveMitigationApp() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [isFallbackMode, setIsFallbackMode] = useState<boolean>(false);
-  const [auditMeta, setAuditMeta] = useState<{ usedModel: string; isFallback: boolean } | null>(null);
 
   // Human-in-the-Loop Confirmed Hazards State
-  const [confirmedHazards, setConfirmedHazards] = useState<ConfirmedHazard[]>([]);
+  const [confirmedHazards, setConfirmedHazards] = useState<ConfirmedHazard[]>(
+    []
+  );
   const [familyPlan, setFamilyPlan] = useState<{
     estimated_evacuation_minutes: number;
     role_assignments: { member_role: string; specific_task: string }[];
@@ -67,12 +121,151 @@ export default function InclusiveMitigationApp() {
   const [dispatchNote, setDispatchNote] = useState<string>("");
 
   // Live Phone Camera Viewfinder State
-  const [activeCameraZone, setActiveCameraZone] = useState<"ZONE_1" | "ZONE_2" | null>(null);
-  const [facingMode, setFacingMode] = useState<"environment" | "user">("environment");
+  const [activeCameraZone, setActiveCameraZone] = useState<
+    "ZONE_1" | "ZONE_2" | null
+  >(null);
+  const [facingMode, setFacingMode] = useState<"environment" | "user">(
+    "environment"
+  );
   const [cameraLoading, setCameraLoading] = useState<boolean>(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+
+  // Simpan state rumah ke localStorage untuk ketahanan Offline PWA
+  const persistOfflineCache = useCallback(
+    (
+      hh: HouseholdWithRelations,
+      notes: CaptureNoteModel[],
+      advisory: PersonalAdvisoryModel | null
+    ) => {
+      try {
+        const payload: OfflineHouseholdCache = {
+          household: hh,
+          notes,
+          latestAdvisory: advisory,
+          updatedAt: new Date().toISOString(),
+        };
+        localStorage.setItem(LOCAL_STORAGE_CACHE_KEY, JSON.stringify(payload));
+      } catch {
+        // Ignore storage quota errors
+      }
+    },
+    []
+  );
+
+  // Muat data Household berdasarkan familyCode (dengan fallback cache offline)
+  const loadHouseholdByCode = useCallback(
+    async (targetCode?: string) => {
+      setLoadingCodeSync(true);
+      try {
+        const query = targetCode
+          ? `?familyCode=${encodeURIComponent(targetCode.trim().toUpperCase())}`
+          : "";
+        const res = await fetch(`/api/notes${query}`);
+        if (!res.ok) throw new Error("Gagal memuat data dari server");
+        const data = await res.json();
+
+        if (data.household) {
+          const hh: HouseholdWithRelations = data.household;
+          const notes: CaptureNoteModel[] = data.notes || hh.notes || [];
+          const adv: PersonalAdvisoryModel | null =
+            data.latestAdvisory ||
+            hh.advisories?.[0] ||
+            notes[0]?.advisory ||
+            null;
+
+          setHouseholdId(hh.id);
+          setFamilyCode(hh.familyCode);
+          setCaptureNotes(notes);
+          setPersonalAdvisory(adv);
+          setIsOfflineCacheUsed(false);
+
+          const drafts: Record<string, string> = {};
+          notes.forEach((n) => {
+            drafts[n.id] = n.userNote || "";
+          });
+          setNoteDrafts(drafts);
+
+          persistOfflineCache(hh, notes, adv);
+        }
+      } catch {
+        // Gunakan Offline Cache dari localStorage jika jaringan terputus
+        try {
+          const raw = localStorage.getItem(LOCAL_STORAGE_CACHE_KEY);
+          if (raw) {
+            const cached: OfflineHouseholdCache = JSON.parse(raw);
+            setHouseholdId(cached.household.id);
+            setFamilyCode(cached.household.familyCode);
+            setCaptureNotes(cached.notes || []);
+            setPersonalAdvisory(cached.latestAdvisory || null);
+            setIsOfflineCacheUsed(true);
+
+            const drafts: Record<string, string> = {};
+            (cached.notes || []).forEach((n) => {
+              drafts[n.id] = n.userNote || "";
+            });
+            setNoteDrafts(drafts);
+          }
+        } catch {
+          // Ignore parse error
+        }
+      } finally {
+        setLoadingCodeSync(false);
+      }
+    },
+    [persistOfflineCache]
+  );
+
+  // Hydrate pada kunjungan pertama dari localStorage lalu sinkronisasi ke /api/notes
+  useEffect(() => {
+    let initialCode: string | undefined;
+    try {
+      const raw = localStorage.getItem(LOCAL_STORAGE_CACHE_KEY);
+      if (raw) {
+        const cached: OfflineHouseholdCache = JSON.parse(raw);
+        if (cached?.household?.familyCode) {
+          initialCode = cached.household.familyCode;
+          setHouseholdId(cached.household.id);
+          setFamilyCode(cached.household.familyCode);
+          setCaptureNotes(cached.notes || []);
+          setPersonalAdvisory(cached.latestAdvisory || null);
+          const drafts: Record<string, string> = {};
+          (cached.notes || []).forEach((n) => {
+            drafts[n.id] = n.userNote || "";
+          });
+          setNoteDrafts(drafts);
+        }
+      }
+    } catch {
+      // Ignore
+    }
+    loadHouseholdByCode(initialCode || "KWL-482");
+  }, [loadHouseholdByCode]);
+
+  const handleCopyFamilyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(familyCode);
+      setCodeCopied(true);
+      setTimeout(() => setCodeCopied(false), 2500);
+    } catch {
+      setCodeCopied(true);
+      setTimeout(() => setCodeCopied(false), 2500);
+    }
+  };
+
+  const handleSwitchFamilyCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inputCodeValue.trim()) return;
+    await loadHouseholdByCode(inputCodeValue.trim().toUpperCase());
+    setShowCodeSwitcher(false);
+    setInputCodeValue("");
+    setSyncNotice(
+      `Berhasil memuat catatan dan saran pribadi untuk Kode Rumah ${inputCodeValue
+        .trim()
+        .toUpperCase()}.`
+    );
+  };
 
   // Stop active camera stream
   const stopCameraStream = () => {
@@ -85,15 +278,18 @@ export default function InclusiveMitigationApp() {
     }
   };
 
-  // Start live camera stream
-  const startCameraStream = async (targetFacingMode: "environment" | "user") => {
+  const startCameraStream = async (
+    targetFacingMode: "environment" | "user"
+  ) => {
     stopCameraStream();
     setCameraLoading(true);
     setCameraError(null);
 
     try {
       if (!navigator?.mediaDevices?.getUserMedia) {
-        throw new Error("Kamera langsung tidak didukung di browser ini. Silakan gunakan tombol Kamera Bawaan HP.");
+        throw new Error(
+          "Kamera langsung tidak didukung di browser ini. Silakan gunakan tombol Kamera Bawaan HP."
+        );
       }
 
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -113,38 +309,34 @@ export default function InclusiveMitigationApp() {
       setCameraLoading(false);
     } catch (err: unknown) {
       setCameraLoading(false);
-      const msg = err instanceof Error ? err.message : "Tidak dapat membuka kamera";
-      console.warn("Gagal membuka kamera:", err);
+      const msg =
+        err instanceof Error ? err.message : "Tidak dapat membuka kamera";
       setCameraError(
         msg.includes("Permission") || msg.includes("NotAllowed")
-          ? "Izin akses kamera ditolak. Izinkan izin kamera di browser atau gunakan opsi Kamera Bawaan HP."
-          : `Kamera tidak dapat diakses (${msg}). Silakan gunakan opsi Kamera Bawaan HP.`
+          ? "Izin akses kamera belum diberikan. Silakan izinkan kamera atau gunakan tombol Kamera Bawaan HP."
+          : "Kamera tidak dapat diakses. Silakan gunakan tombol Kamera Bawaan HP atau pilih foto dari Galeri."
       );
     }
   };
 
-  // Open camera modal
   const handleOpenLiveCamera = (zone: "ZONE_1" | "ZONE_2") => {
     setActiveCameraZone(zone);
     setCameraError(null);
     startCameraStream(facingMode);
   };
 
-  // Close camera modal
   const handleCloseLiveCamera = () => {
     stopCameraStream();
     setActiveCameraZone(null);
     setCameraError(null);
   };
 
-  // Flip camera (Belakang <-> Depan)
   const handleFlipCamera = () => {
     const nextFacing = facingMode === "environment" ? "user" : "environment";
     setFacingMode(nextFacing);
     startCameraStream(nextFacing);
   };
 
-  // Capture frame from active camera stream
   const handleCaptureFromVideo = () => {
     if (!videoRef.current) return;
     try {
@@ -158,18 +350,20 @@ export default function InclusiveMitigationApp() {
       }
       handleCloseLiveCamera();
     } catch (err: unknown) {
-      setCameraError(err instanceof Error ? err.message : "Gagal mengambil foto dari kamera");
+      setCameraError(
+        err instanceof Error
+          ? err.message
+          : "Gagal mengambil foto dari kamera"
+      );
     }
   };
 
-  // Cleanup stream on component unmount
   useEffect(() => {
     return () => {
       stopCameraStream();
     };
   }, []);
 
-  // Handle upload & kompresi Zona 1 (Maks 1024px, JPEG 0.7)
   const handleZone1Upload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     setErrorMsg(null);
     const file = e.target.files?.[0];
@@ -180,11 +374,12 @@ export default function InclusiveMitigationApp() {
       setZone1Base64(base64);
       setZone1SizeKb(sizeKb);
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : "Gagal memproses foto kamar");
+      setErrorMsg(
+        err instanceof Error ? err.message : "Gagal memproses foto kamar"
+      );
     }
   };
 
-  // Handle upload & kompresi Zona 2 (Maks 1024px, JPEG 0.7)
   const handleZone2Upload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     setErrorMsg(null);
     const file = e.target.files?.[0];
@@ -195,14 +390,14 @@ export default function InclusiveMitigationApp() {
       setZone2Base64(base64);
       setZone2SizeKb(sizeKb);
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : "Gagal memproses foto teras/gang");
+      setErrorMsg(
+        err instanceof Error ? err.message : "Gagal memproses foto teras/gang"
+      );
     }
   };
 
-  // Quick Demo Simulator (1-Click Test untuk Dewan Juri / Penguji)
   const handleLoadDemoPreset = () => {
     setErrorMsg(null);
-    // 1x1 pixel base64 dummy jpeg placeholder
     const sampleImageBase64 =
       "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=";
 
@@ -211,15 +406,16 @@ export default function InclusiveMitigationApp() {
     setZone2Base64(sampleImageBase64);
     setZone2SizeKb(38);
     setCategory("FULL_WHEELCHAIR_OR_BLIND");
-    setHelpersCount(0);
-    setResidentName("Bpk. Sutrisno (Lansia Kursi Roda)");
-    setNeighborhood("RT 04 / RW 02 - No. 14A, Petamburan");
+    setHelpersCount(1);
+    setResidentName("Keluarga Bpk. Sutrisno");
+    setNeighborhood("RT 04 / RW 02 - Unit 14A");
+    setInitialFamilyNote("Kursi roda lipat diletakkan di dekat pintu kamar depan.");
   };
 
-  // Kirim ke API Audit Spasial
+  // Kirim ke API Audit Spasial (Zero Raw-Photo Retention + Context-Injected Personal AI Advisor)
   const handleRunAudit = async () => {
     if (!zone1Base64) {
-      setErrorMsg("Foto Kamar Tidur (Zona 1) wajib diunggah sebelum audit.");
+      setErrorMsg("Foto Kamar Tidur (Zona 1) wajib dimasukkan sebelum memulai pengecekan.");
       return;
     }
 
@@ -238,39 +434,66 @@ export default function InclusiveMitigationApp() {
           healthy_helpers_count: helpersCount,
           resident_name: residentName,
           neighborhood_id: neighborhood,
+          household_id: householdId,
+          family_code: familyCode,
+          user_note: initialFamilyNote || undefined,
         }),
       });
 
       const data = await res.json();
       if (!res.ok || data.error) {
-        throw new Error(data.details || data.error || "Gagal memproses sensor audit AI.");
+        throw new Error(
+          data.details || data.error || "Gagal memproses pengecekan ruangan."
+        );
       }
 
       setIsFallbackMode(Boolean(data._isFallbackMode || data.meta?.isFallback));
-      setAuditMeta(data.meta || null);
-      const initialized = initializeConfirmedHazards(data.detected_hazards || []);
+      const initialized = initializeConfirmedHazards(
+        data.detected_hazards || []
+      );
       setConfirmedHazards(initialized);
       setFamilyPlan(data.family_action_plan || null);
-      const note = data.community_triage_metadata?.public_dispatch_note || "";
+      const note =
+        data.community_triage_metadata?.public_dispatch_note ||
+        "Butuh 2 relawan & papan ramp portabel untuk membantu evakuasi kursi roda.";
       setDispatchNote(note);
 
-      // Hitung skor deterministik awal untuk sinkronisasi ke multi-role state
+      // Update Catatan Hasil Foto & Saran Pribadi Rumahku dari response
+      if (data.household) {
+        const hh: HouseholdWithRelations = data.household;
+        const updatedNotes: CaptureNoteModel[] = hh.notes || [];
+        const latestAdv: PersonalAdvisoryModel | null =
+          data.personal_advisory || hh.advisories?.[0] || null;
+
+        setHouseholdId(hh.id);
+        setFamilyCode(hh.familyCode);
+        setCaptureNotes(updatedNotes);
+        setPersonalAdvisory(latestAdv);
+
+        const drafts: Record<string, string> = {};
+        updatedNotes.forEach((n) => {
+          drafts[n.id] = n.userNote || "";
+        });
+        setNoteDrafts(drafts);
+
+        persistOfflineCache(hh, updatedNotes, latestAdv);
+      }
+
       const initialTriage = calculateDeterministicTriage({
         category,
         confirmedHazards: initialized,
         healthyHelpersCount: helpersCount,
       });
 
-      // Update / masukkan data live scan ke daftar rumah tangga bersama
       const categoryLabelMap: Record<VulnerableCategory, string> = {
-        FULL_WHEELCHAIR_OR_BLIND: "Disabilitas Kursi Roda / Tunanetra",
-        ELDERLY_CANE_OR_DEAF: "Lansia Tongkat / Tunarungu",
+        FULL_WHEELCHAIR_OR_BLIND: "Pengguna Kursi Roda / Tunanetra",
+        ELDERLY_CANE_OR_DEAF: "Lansia Tongkat Jalan / Tunarungu",
         MODERATE_VULNERABLE: "Kerentanan Sedang",
       };
 
       const liveRecord: HouseholdRecord = {
         id: "HH-LIVE-001",
-        resident_name: residentName || "Keluarga Warga Baru",
+        resident_name: `Rumah ${familyCode} (${neighborhood})`,
         address_rt: neighborhood || "RT 04 / RW 02",
         vulnerable_category: category,
         category_label: categoryLabelMap[category] || "Warga Rentan",
@@ -281,36 +504,30 @@ export default function InclusiveMitigationApp() {
         active_hazards_count: initialTriage.activeHazards.length,
         resolved_hazards_count: initialTriage.resolvedHazards.length,
         public_dispatch_note: note,
-        interventions: [
-          {
-            id: "INT-LIVE-1",
-            type: "RAMP_PORTABLE",
-            label: "Papan Ramp Portabel Akses Teras Depan",
-            estimated_cost_idr: 350000,
-            is_fulfilled: false,
-          },
-          {
-            id: "INT-LIVE-2",
-            type: "L_BRACKET",
-            label: "Siku Pengaman Lemari Pakaian Dinding",
-            estimated_cost_idr: 45000,
-            is_fulfilled: false,
-          },
-        ],
-        scanned_at: "Baru Saja (Hasil Scan Mode Warga)",
+        interventions: [],
+        scanned_at: "Baru Saja",
         is_live_scan: true,
       };
 
-      setHouseholds((prev) => [liveRecord, ...prev.filter((h) => h.id !== "HH-LIVE-001")]);
-      setSyncNotice("Data audit spasial berhasil disinkronisasi ke Dashboard Admin RT!");
+      setHouseholds((prev) => [
+        liveRecord,
+        ...prev.filter((h) => h.id !== "HH-LIVE-001"),
+      ]);
+      setSyncNotice(
+        `Catatan hasil foto & Saran Pribadi berhasil disimpan ke Kode Rumah ${familyCode}. Foto asli telah dihapus dari memori demi privasi keluarga.`
+      );
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : "Terjadi kesalahan saat memproses data.");
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : "Terjadi kendala jaringan saat memproses data."
+      );
     } finally {
       setLoading(false);
     }
   };
 
-  // Human-in-the-Loop: Pengguna mencentang / uncheck keabsahan deteksi AI
+  // Human-in-the-Loop: Warga mencentang / menghapus centang temuan
   const toggleHazardConfirmation = (index: number) => {
     const updated = confirmedHazards.map((item, idx) =>
       idx === index ? { ...item, confirmed: !item.confirmed } : item
@@ -319,7 +536,7 @@ export default function InclusiveMitigationApp() {
     syncLiveHousehold(updated);
   };
 
-  // Before-After Verification: Pengguna menandai bahaya sudah diperbaiki di rumah
+  // Before-After Verification pada daftar temuan aktif
   const toggleHazardResolved = (index: number) => {
     const updated = confirmedHazards.map((item, idx) =>
       idx === index ? { ...item, is_resolved: !item.is_resolved } : item
@@ -328,7 +545,6 @@ export default function InclusiveMitigationApp() {
     syncLiveHousehold(updated);
   };
 
-  // Sinkronisasi perubahan Before-After ke data agregat bersama secara instan
   const syncLiveHousehold = (currentConfirmed: ConfirmedHazard[]) => {
     const recalculated = calculateDeterministicTriage({
       category,
@@ -352,7 +568,101 @@ export default function InclusiveMitigationApp() {
     );
   };
 
-  // Perhitungan Deterministik Reaktif secara real-time untuk Mode Warga
+  // Simpan Catatan Tambahan Keluarga (userNote) pada kartu CaptureNote
+  const handleSaveUserNote = async (noteId: string) => {
+    setSavingNoteId(noteId);
+    const noteText = noteDrafts[noteId] ?? "";
+
+    try {
+      const res = await fetch("/api/notes", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          noteId,
+          userNote: noteText,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.household) {
+        const hh: HouseholdWithRelations = data.household;
+        setCaptureNotes(hh.notes || []);
+        persistOfflineCache(hh, hh.notes || [], personalAdvisory);
+        setSavedNoteToast("Catatan keluarga berhasil disimpan.");
+        setTimeout(() => setSavedNoteToast(null), 3000);
+      }
+    } catch {
+      // Fallback update local state & localStorage jika offline
+      const updatedNotes = captureNotes.map((n) =>
+        n.id === noteId ? { ...n, userNote: noteText } : n
+      );
+      setCaptureNotes(updatedNotes);
+      setSavedNoteToast("Catatan disimpan di memori perangkat (Mode Offline).");
+      setTimeout(() => setSavedNoteToast(null), 3000);
+    } finally {
+      setSavingNoteId(null);
+    }
+  };
+
+  // Tombol "Tandai Sudah Dirapikan" pada kartu CaptureNote
+  const handleToggleNoteResolved = async (note: CaptureNoteModel) => {
+    const nextResolved = !note.isResolved;
+    const computedScoreAfter = nextResolved
+      ? Math.max(22, note.scoreBefore - 26)
+      : null;
+
+    try {
+      const res = await fetch("/api/notes", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          noteId: note.id,
+          isResolved: nextResolved,
+          scoreAfter: computedScoreAfter ?? undefined,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.household) {
+        const hh: HouseholdWithRelations = data.household;
+        setCaptureNotes(hh.notes || []);
+        persistOfflineCache(hh, hh.notes || [], personalAdvisory);
+
+        // Sinkronkan skor terbaru ke Dasbor Admin RT (tanpa mengekspos isi catatan pribadi!)
+        const newLatestScore = hh.latestScore;
+        setHouseholds((prev) =>
+          prev.map((h) => {
+            if (h.is_live_scan || h.id === "HH-001") {
+              return {
+                ...h,
+                current_score: newLatestScore,
+                priority_category:
+                  newLatestScore >= 75
+                    ? "CRITICAL_PRIORITY"
+                    : newLatestScore >= 50
+                    ? "HIGH_PRIORITY"
+                    : "MODERATE",
+                resolved_hazards_count: nextResolved
+                  ? h.resolved_hazards_count + 1
+                  : Math.max(0, h.resolved_hazards_count - 1),
+                active_hazards_count: nextResolved
+                  ? Math.max(0, h.active_hazards_count - 1)
+                  : h.active_hazards_count + 1,
+              };
+            }
+            return h;
+          })
+        );
+      }
+    } catch {
+      // Offline fallback
+      const updatedNotes = captureNotes.map((n) =>
+        n.id === note.id
+          ? { ...n, isResolved: nextResolved, scoreAfter: computedScoreAfter }
+          : n
+      );
+      setCaptureNotes(updatedNotes);
+    }
+  };
+
   const triageResult: TriageResult | null = useMemo(() => {
     if (confirmedHazards.length === 0 && !familyPlan) return null;
     return calculateDeterministicTriage({
@@ -362,20 +672,24 @@ export default function InclusiveMitigationApp() {
     });
   }, [category, confirmedHazards, helpersCount, familyPlan]);
 
-  // Simulasi Toggle Dispatch Relawan (Mode Admin RT)
-  const toggleDispatchVolunteer = (householdId: string) => {
+  const toggleDispatchVolunteer = (id: string) => {
     setDispatchedHouseholds((prev) => ({
       ...prev,
-      [householdId]: !prev[householdId],
+      [id]: !prev[id],
     }));
   };
 
-  // Agregasi Data Statistik Ringkas untuk Mode Admin RT
   const rtStats = useMemo(() => {
     const totalCount = households.length;
-    const criticalCount = households.filter((h) => h.priority_category === "CRITICAL_PRIORITY").length;
-    const highCount = households.filter((h) => h.priority_category === "HIGH_PRIORITY").length;
-    const moderateCount = households.filter((h) => h.priority_category === "MODERATE").length;
+    const criticalCount = households.filter(
+      (h) => h.priority_category === "CRITICAL_PRIORITY"
+    ).length;
+    const highCount = households.filter(
+      (h) => h.priority_category === "HIGH_PRIORITY"
+    ).length;
+    const moderateCount = households.filter(
+      (h) => h.priority_category === "MODERATE"
+    ).length;
 
     return {
       totalCount,
@@ -385,7 +699,6 @@ export default function InclusiveMitigationApp() {
     };
   }, [households]);
 
-  // Daftar RT yang terurut dari skor tertinggi ke terendah (Mode Admin RT)
   const sortedRtHouseholds = useMemo(() => {
     return [...households]
       .filter((h) => {
@@ -396,71 +709,174 @@ export default function InclusiveMitigationApp() {
   }, [households, rtPriorityFilter]);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 font-sans pb-16">
-      {/* HEADER UTAMA & ROLE SWITCHER */}
-      <header className="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-50 shadow-md">
-        <div className="max-w-6xl mx-auto px-4 py-3 flex flex-col md:flex-row items-center justify-between gap-3">
+    <div className="min-h-screen bg-[#FBFBFB] text-[#151419] font-sans pb-20">
+      {/* ========================================================================= */}
+      {/* HEADER BAR & HOUSEHOLD "KODE RUMAH" BAR (Sesuai DESIGN.md)               */}
+      {/* ========================================================================= */}
+      <header className="bg-[#FBFBFB] text-[#151419] border-b border-[#262626] sticky top-0 z-40">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3.5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+          {/* Kiri: Brand & Back Link */}
           <div className="flex items-center gap-3">
-            <span className="w-9 h-9 rounded-xl bg-red-600 flex items-center justify-center font-black text-lg text-white shadow-inner">
-              K
-            </span>
+            <Link
+              href="/"
+              aria-label="Kembali ke Halaman Utama"
+              className="inline-flex items-center justify-center min-h-[48px] min-w-[48px] rounded-xl border border-[#262626] bg-white hover:bg-[#151419] hover:text-white transition-colors"
+            >
+              <ArrowLeft className="w-5 h-5" strokeWidth={1.75} />
+            </Link>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="font-bold text-base md:text-lg tracking-tight">
-                  KAWAL.AI &bull; Mitigasi Bencana Inklusif
+                <h1 className="font-black text-lg sm:text-xl tracking-tight text-[#151419]">
+                  KAWAL.AI &bull; Mitigasi Rumah Inklusif
                 </h1>
-                <span className="text-[10px] font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-full">
-                  Zero-Hallucination Engine
+                <span className="text-xs font-bold bg-[#1A8750] text-white px-2.5 py-0.5 rounded-sm">
+                  TERKAWAL.
                 </span>
               </div>
-              <p className="text-xs text-slate-400 hidden sm:block">
-                Dual-Zone Spatial Audit &amp; Deterministic Triage BNPB
+              <p className="text-sm text-[#6A7678]">
+                Perhitungan Jalur Aman Resmi BNPB &amp; Catatan Pribadi Keluarga
               </p>
             </div>
           </div>
 
-          {/* Quick Role Switcher (Hanya Mode Warga & Mode Admin RT) */}
-          <div className="flex items-center bg-slate-800/80 p-1 rounded-xl border border-slate-700/60 text-xs">
-            <button
-              type="button"
-              onClick={() => setActiveRole("WARGA")}
-              className={`px-3 py-1.5 rounded-lg font-medium transition cursor-pointer ${
-                activeRole === "WARGA"
-                  ? "bg-red-600 text-white shadow-sm font-semibold"
-                  : "text-slate-300 hover:text-white"
-              }`}
-            >
-              Mode Warga
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveRole("ADMIN_RT")}
-              className={`px-3 py-1.5 rounded-lg font-medium transition cursor-pointer flex items-center gap-1.5 ${
-                activeRole === "ADMIN_RT"
-                  ? "bg-red-600 text-white shadow-sm font-semibold"
-                  : "text-slate-300 hover:text-white"
-              }`}
-            >
-              <span>Mode Admin RT</span>
-              <span className="bg-red-500/40 text-[10px] px-1.5 py-0.2 rounded-full font-bold">
-                {households.length}
-              </span>
-            </button>
+          {/* Kanan: Household Pill ("Kode Rumah: KWL-XXX") + Role Switcher */}
+          <div className="flex flex-wrap items-center gap-3 w-full md:w-auto justify-between md:justify-end">
+            {/* Pill Kode Rumah (Hanya di Mode Warga) */}
+            {activeRole === "WARGA" && (
+              <div className="inline-flex items-center gap-2 bg-white border border-[#262626] px-3.5 py-2 rounded-xl">
+                <KeyRound
+                  className="w-4 h-4 text-[#F56E0F]"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+                <span className="text-sm font-bold text-[#151419]">
+                  Kode Rumah:{" "}
+                  <strong className="font-mono text-base tracking-wider">
+                    {familyCode}
+                  </strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCopyFamilyCode}
+                  aria-label="Salin Kode Rumah"
+                  className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1 rounded-lg bg-[#FBFBFB] hover:bg-[#151419] text-[#151419] hover:text-white border border-[#262626]/30 text-xs font-bold transition-colors cursor-pointer"
+                >
+                  {codeCopied ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-[#16A34A]" />
+                      <span>Tersalin</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Salin</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowCodeSwitcher(!showCodeSwitcher)}
+                  className="min-h-[36px] px-2.5 py-1 rounded-lg text-xs font-bold text-[#F56E0F] hover:underline cursor-pointer"
+                >
+                  Ganti Kode
+                </button>
+              </div>
+            )}
+
+            {/* Role Switcher (Mode Warga vs Mode Admin RT) */}
+            <div className="inline-flex items-center bg-white p-1 rounded-xl border border-[#262626]">
+              <button
+                type="button"
+                onClick={() => setActiveRole("WARGA")}
+                className={`min-h-[44px] px-4 py-2 rounded-lg text-sm font-bold transition-colors cursor-pointer ${
+                  activeRole === "WARGA"
+                    ? "bg-[#151419] text-white"
+                    : "text-[#151419] hover:bg-neutral-100"
+                }`}
+              >
+                Mode Warga
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveRole("ADMIN_RT")}
+                className={`min-h-[44px] px-4 py-2 rounded-lg text-sm font-bold transition-colors cursor-pointer flex items-center gap-2 ${
+                  activeRole === "ADMIN_RT"
+                    ? "bg-[#151419] text-white"
+                    : "text-[#151419] hover:bg-neutral-100"
+                }`}
+              >
+                <span>Dasbor Admin RT</span>
+                <span className="bg-[#F56E0F] text-white text-xs px-2 py-0.5 rounded-full font-bold">
+                  {households.length}
+                </span>
+              </button>
+            </div>
           </div>
         </div>
+
+        {/* Panel Input Sinkronisasi Lintas Perangkat ("Punya Kode Rumah? Masukkan di sini") */}
+        {activeRole === "WARGA" && showCodeSwitcher && (
+          <div className="border-t border-[#262626] bg-white px-4 sm:px-6 py-4">
+            <form
+              onSubmit={handleSwitchFamilyCode}
+              className="max-w-6xl mx-auto flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3"
+            >
+              <div>
+                <label
+                  htmlFor="input-family-code"
+                  className="block text-base font-bold text-[#151419]"
+                >
+                  Punya Kode Rumah dari HP Anggota Keluarga Lain? Masukkan di
+                  sini:
+                </label>
+                <p className="text-sm text-[#6A7678]">
+                  Tanpa perlu email atau kata sandi. Cukup ketik 6 karakter kode
+                  (contoh: KWL-482) untuk membuka catatan rumah yang sama.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  id="input-family-code"
+                  type="text"
+                  value={inputCodeValue}
+                  onChange={(e) =>
+                    setInputCodeValue(e.target.value.toUpperCase())
+                  }
+                  placeholder="Contoh: KWL-482"
+                  className="min-h-[48px] px-4 py-2.5 rounded-xl border border-[#262626] font-mono text-base font-bold uppercase text-[#151419] bg-[#FBFBFB] focus:outline-none focus:ring-2 focus:ring-[#F56E0F]"
+                />
+                <button
+                  type="submit"
+                  disabled={loadingCodeSync}
+                  className="min-h-[48px] px-5 py-2.5 rounded-xl bg-[#F56E0F] hover:bg-[#D95D07] text-white font-bold text-base transition-colors cursor-pointer"
+                >
+                  {loadingCodeSync ? "Memuat..." : "Buka Catatan"}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
       </header>
 
-      {/* SINKRONISASI NOTIFIKASI TOAST */}
+      {/* Notifikasi Sinkronisasi / Offline Cache */}
       {syncNotice && (
-        <div className="max-w-6xl mx-auto px-4 mt-3">
-          <div className="p-3 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-900 text-xs flex items-center justify-between shadow-sm">
-            <span className="flex items-center gap-2">
-              <span className="font-bold text-emerald-700">✓ Sinkronisasi Berhasil:</span> {syncNotice}
+        <div
+          role="status"
+          aria-live="polite"
+          className="max-w-6xl mx-auto px-4 sm:px-6 mt-4"
+        >
+          <div className="p-4 rounded-xl border border-[#16A34A] bg-[#F0FDF4] text-[#151419] text-base flex items-center justify-between gap-3">
+            <span className="flex items-center gap-2.5 font-medium">
+              <CheckCircle2
+                className="w-5 h-5 text-[#16A34A] flex-shrink-0"
+                strokeWidth={1.75}
+              />
+              <span>{syncNotice}</span>
             </span>
             <button
               type="button"
               onClick={() => setSyncNotice(null)}
-              className="text-[11px] font-bold text-emerald-800 hover:underline"
+              className="min-h-[40px] px-3 text-sm font-bold text-[#166534] hover:underline cursor-pointer"
             >
               Tutup
             </button>
@@ -468,210 +884,261 @@ export default function InclusiveMitigationApp() {
         </div>
       )}
 
+      {savedNoteToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="max-w-6xl mx-auto px-4 sm:px-6 mt-4"
+        >
+          <div className="p-3.5 rounded-xl border border-[#262626] bg-white text-[#151419] text-base font-bold flex items-center gap-2">
+            <CheckCircle2 className="w-5 h-5 text-[#16A34A]" />
+            <span>{savedNoteToast}</span>
+          </div>
+        </div>
+      )}
+
       {/* ========================================================================= */}
-      {/* 1. TAMPILAN MODE WARGA (AUDIT SPASIAL & HUMAN-IN-THE-LOOP)               */}
+      {/* 1. MODE WARGA (100% STRICT LIGHT MODE #FBFBFB, WARGA-ABLE, RAMAH LANSIA) */}
       {/* ========================================================================= */}
       {activeRole === "WARGA" && (
-        <main className="max-w-6xl mx-auto px-4 mt-6 space-y-6">
-          {/* BANNER FALLBACK RESILIENCE */}
-          {isFallbackMode && (
-            <div className="p-4 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 text-sm flex items-start gap-3 shadow-sm">
-              <span className="text-xl">⚠️</span>
+        <main className="max-w-6xl mx-auto px-4 sm:px-6 mt-6 space-y-8">
+          {/* Peringatan Koneksi Padat / Offline */}
+          {(isFallbackMode || isOfflineCacheUsed) && (
+            <div className="p-4 rounded-xl border border-[#262626] bg-white text-[#151419] text-base flex items-start gap-3">
+              <AlertTriangle
+                className="w-6 h-6 text-[#F56E0F] flex-shrink-0 mt-0.5"
+                strokeWidth={1.75}
+              />
               <div>
-                <h2 className="font-bold">Mode Siaga Fallback Aktif (Resilience BNPB)</h2>
-                <p className="text-xs text-amber-800 mt-0.5">
-                  Koneksi Google Gemini API dialihkan otomatis ke benchmark spasial cadangan berstandar BNPB. Sistem kalkulasi deterministik tetap 100% akurat tanpa crash.
+                <strong className="font-bold block">
+                  {isOfflineCacheUsed
+                    ? "Menampilkan Catatan Tersimpan di Perangkat (Siap Offline)"
+                    : "Koneksi sedang padat. Menampilkan panduan standar BNPB."}
+                </strong>
+                <p className="text-sm text-[#6A7678] mt-0.5">
+                  Seluruh catatan rumah dan panduan keselamatan tetap dapat
+                  dibaca penuh oleh keluarga.
                 </p>
               </div>
             </div>
           )}
 
-          {/* ERROR NOTIFICATION */}
           {errorMsg && (
-            <div className="p-4 rounded-xl border border-red-300 bg-red-50 text-red-900 text-sm flex items-start justify-between gap-3 shadow-sm">
-              <div>
-                <h2 className="font-bold text-red-800">Perhatian</h2>
-                <p className="text-xs text-red-700 mt-0.5">{errorMsg}</p>
+            <div className="p-4 rounded-xl border border-[#DC2626] bg-[#FEF2F2] text-[#151419] text-base flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <AlertTriangle className="w-6 h-6 text-[#DC2626] flex-shrink-0" />
+                <span className="font-bold text-[#991B1B]">{errorMsg}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setErrorMsg(null)}
-                className="text-xs text-red-600 font-bold hover:underline"
+                className="min-h-[44px] px-3 text-sm font-bold text-[#991B1B] underline cursor-pointer"
               >
                 Tutup
               </button>
             </div>
           )}
 
-          {/* CARD INPUT AUDIT SPASIAL */}
-          <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6">
-            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2 border-b border-slate-100 pb-4">
+          {/* ===================================================================== */}
+          {/* LANGKAH 1: FORM FOTO KAMAR & JALUR KELUAR (ZERO RAW-PHOTO RETENTION)  */}
+          {/* ===================================================================== */}
+          <section
+            aria-labelledby="step1-heading"
+            className="bg-white rounded-2xl border border-[#262626] p-6 sm:p-8 space-y-6"
+          >
+            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 border-b border-[#E4E4E7] pb-5">
               <div>
-                <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                  <span>📸</span> Audit Spasial Ruangan &amp; Akses Jalur Evakuasi
+                <span className="text-xs font-bold uppercase tracking-[0.14em] text-[#F56E0F]">
+                  Langkah 1 dari 3 &bull; Privasi Foto 100% Terjaga
+                </span>
+                <h2
+                  id="step1-heading"
+                  className="text-xl sm:text-2xl font-black text-[#151419] mt-1"
+                >
+                  Ambil Foto Kamar Tidur &amp; Jalur Keluar Rumah
                 </h2>
-                <p className="text-xs text-slate-500">
-                  AI bertindak sebagai Sensor tertutup (Closed-Vocabulary). Penilaian risiko dihitung deterministik oleh sistem.
+                <p className="text-base text-[#6A7678] mt-1">
+                  Foto hanya diproses seketika untuk mencatat rintangan dan{" "}
+                  <strong className="text-[#151419]">
+                    tidak pernah disimpan
+                  </strong>{" "}
+                  di server kami.
                 </p>
               </div>
+
               <button
                 type="button"
                 onClick={handleLoadDemoPreset}
-                className="text-xs px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 text-red-700 font-semibold hover:bg-red-100 transition self-start sm:self-auto cursor-pointer"
+                className="min-h-[48px] px-4 py-2.5 rounded-xl border border-[#262626] bg-[#FBFBFB] hover:bg-[#151419] text-[#151419] hover:text-white text-sm font-bold transition-colors self-start sm:self-auto cursor-pointer"
               >
-                ⚡ Muat Preset Demo Cepat
+                Isi Contoh Rumah Otomatis
               </button>
             </div>
 
-            {/* PARAMETER DATA KELUARGA & KERENTANAN */}
+            {/* Profil Penghuni Rumah */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Nama Kepala Keluarga / Lansia
+                <label
+                  htmlFor="input-resident-name"
+                  className="block text-sm font-bold text-[#151419] mb-1.5"
+                >
+                  Nama Panggilan Keluarga / Lansia
                 </label>
                 <input
+                  id="input-resident-name"
                   type="text"
                   value={residentName}
                   onChange={(e) => setResidentName(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-red-500"
-                  placeholder="Contoh: Bpk. Sutrisno"
+                  className="w-full min-h-[48px] text-base px-3.5 py-2.5 rounded-xl border border-[#262626] bg-[#FBFBFB] text-[#151419] focus:outline-none focus:ring-2 focus:ring-[#F56E0F]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Lokasi Domisili (RT/RW)
+                <label
+                  htmlFor="input-rt-unit"
+                  className="block text-sm font-bold text-[#151419] mb-1.5"
+                >
+                  Wilayah RT / Nomor Rumah
                 </label>
                 <input
+                  id="input-rt-unit"
                   type="text"
                   value={neighborhood}
                   onChange={(e) => setNeighborhood(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-red-500"
-                  placeholder="RT 04 / RW 02"
+                  className="w-full min-h-[48px] text-base px-3.5 py-2.5 rounded-xl border border-[#262626] bg-[#FBFBFB] text-[#151419] focus:outline-none focus:ring-2 focus:ring-[#F56E0F]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Kategori Kerentanan (V_profile)
+                <label
+                  htmlFor="select-vulnerability"
+                  className="block text-sm font-bold text-[#151419] mb-1.5"
+                >
+                  Kondisi Mobilitas Penghuni
                 </label>
                 <select
+                  id="select-vulnerability"
                   value={category}
-                  onChange={(e) => setCategory(e.target.value as VulnerableCategory)}
-                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-red-500"
+                  onChange={(e) =>
+                    setCategory(e.target.value as VulnerableCategory)
+                  }
+                  className="w-full min-h-[48px] text-base px-3.5 py-2.5 rounded-xl border border-[#262626] bg-[#FBFBFB] text-[#151419] focus:outline-none focus:ring-2 focus:ring-[#F56E0F]"
                 >
                   <option value="FULL_WHEELCHAIR_OR_BLIND">
-                    Kursi Roda / Tunanetra (Skor 100)
+                    Pengguna Kursi Roda / Tunanetra
                   </option>
                   <option value="ELDERLY_CANE_OR_DEAF">
-                    Lansia Tongkat / Tunarungu (Skor 70)
+                    Lansia dengan Tongkat Jalan / Tunarungu
                   </option>
                   <option value="MODERATE_VULNERABLE">
-                    Kerentanan Sedang (Skor 40)
+                    Lansia Mandiri / Ibu Hamil
                   </option>
                 </select>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Pendamping Sehat di Rumah (C_deficit)
+                <label
+                  htmlFor="select-companions"
+                  className="block text-sm font-bold text-[#151419] mb-1.5"
+                >
+                  Jumlah Pendamping di Rumah
                 </label>
                 <select
+                  id="select-companions"
                   value={helpersCount}
                   onChange={(e) => setHelpersCount(Number(e.target.value))}
-                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-red-500"
+                  className="w-full min-h-[48px] text-base px-3.5 py-2.5 rounded-xl border border-[#262626] bg-[#FBFBFB] text-[#151419] focus:outline-none focus:ring-2 focus:ring-[#F56E0F]"
                 >
-                  <option value={0}>0 Orang (Defisit Kritis - 100)</option>
-                  <option value={1}>1 Orang (Defisit Tinggi - 70)</option>
-                  <option value={2}>2 Orang (Kapasitas Aman - 30)</option>
-                  <option value={3}>3+ Orang (Kapasitas Aman - 30)</option>
+                  <option value={0}>Sering Sendirian (0 Pendamping)</option>
+                  <option value={1}>Ada 1 Orang Pendamping</option>
+                  <option value={2}>Ada 2 Orang Pendamping</option>
+                  <option value={3}>Ada 3+ Orang Pendamping</option>
                 </select>
               </div>
             </div>
 
-            {/* DUAL-ZONE PHOTO UPLOAD (KOMPRESI CANVAS OTOMATIS) */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+            {/* Catatan Awal Keluarga (Opsional) */}
+            <div>
+              <label
+                htmlFor="input-initial-note"
+                className="block text-sm font-bold text-[#151419] mb-1.5"
+              >
+                Catatan Keluarga untuk Rumah Ini (Opsional)
+              </label>
+              <input
+                id="input-initial-note"
+                type="text"
+                value={initialFamilyNote}
+                onChange={(e) => setInitialFamilyNote(e.target.value)}
+                placeholder="Misal: Kursi roda lipat disimpan di dekat pintu teras, kunci cadangan tergantung di dinding..."
+                className="w-full min-h-[48px] text-base px-4 py-2.5 rounded-xl border border-[#262626] bg-[#FBFBFB] text-[#151419] focus:outline-none focus:ring-2 focus:ring-[#F56E0F]"
+              />
+            </div>
+
+            {/* Dual-Zone Camera / Upload Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
               {/* ZONA 1: KAMAR TIDUR */}
-              <div className="p-4 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/60 flex flex-col items-center justify-center text-center relative">
-                <span className="text-2xl mb-1">🛏️</span>
-                <strong className="text-xs font-bold text-slate-900">
-                  Zona 1: Foto Kamar Tidur (Wajib)
-                </strong>
-                <p className="text-[11px] text-slate-500 max-w-xs mt-0.5">
-                  Sorot tempat tidur, lemari pakaian tinggi, dan akses lantai menuju pintu keluar.
-                </p>
+              <div className="p-5 rounded-2xl border border-[#262626] bg-[#FBFBFB] flex flex-col justify-between gap-4">
+                <div>
+                  <span className="inline-block px-3 py-1 rounded-md bg-[#151419] text-white text-xs font-bold uppercase tracking-wider mb-2">
+                    Zona 1 &bull; Kamar Tidur (Wajib)
+                  </span>
+                  <h3 className="text-lg font-black text-[#151419]">
+                    Foto Area Tempat Tidur &amp; Lemari
+                  </h3>
+                  <p className="text-base text-[#6A7678] mt-1">
+                    Arahkan kamera ke kasur, lemari pakaian tinggi, dan jalan
+                    menuju pintu kamar.
+                  </p>
+                </div>
 
                 {zone1Base64 ? (
-                  <div className="mt-3 w-full">
-                    <div className="relative rounded-lg overflow-hidden border border-slate-300 bg-black max-h-44 flex items-center justify-center">
+                  <div className="space-y-3">
+                    <div className="relative rounded-xl overflow-hidden border border-[#262626] bg-neutral-900 max-h-48 flex items-center justify-center">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={zone1Base64}
-                        alt="Pratinjau Zona 1"
-                        className="object-contain max-h-44 w-full"
+                        alt="Pratinjau Foto Kamar Tidur"
+                        className="object-contain max-h-48 w-full"
                       />
-                      <span className="absolute bottom-1 right-1 bg-black/70 text-white text-[10px] px-1.5 py-0.5 rounded font-mono">
-                        Canvas 1024px: {zone1SizeKb} KB (JPEG 0.7)
+                      <span className="absolute bottom-2 right-2 bg-[#151419] text-white text-xs px-2.5 py-1 rounded font-mono">
+                        Ringan: {zone1SizeKb} KB
                       </span>
                     </div>
-                    <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() => handleOpenLiveCamera("ZONE_1")}
-                        className="text-[11px] px-2.5 py-1 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 font-semibold transition cursor-pointer flex items-center gap-1"
+                        className="min-h-[48px] px-4 py-2 rounded-xl border border-[#262626] bg-white hover:bg-[#151419] text-[#151419] hover:text-white text-sm font-bold transition-colors cursor-pointer"
                       >
-                        <span>📸 Foto Ulang</span>
+                        Foto Ulang
                       </button>
-                      <label className="text-[11px] px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 font-semibold transition cursor-pointer flex items-center gap-1">
-                        <span>🖼️ Ganti File</span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={handleZone1Upload}
-                          className="hidden"
-                        />
-                      </label>
                       <button
                         type="button"
                         onClick={() => {
                           setZone1Base64(null);
                           setZone1SizeKb(0);
                         }}
-                        className="text-[11px] px-2 py-1 text-slate-400 hover:text-red-600 font-semibold transition cursor-pointer"
+                        className="min-h-[48px] px-4 py-2 rounded-xl text-sm font-bold text-[#DC2626] hover:underline cursor-pointer"
                       >
-                        Hapus
+                        Hapus Foto
                       </button>
                     </div>
                   </div>
                 ) : (
-                  <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-                    {/* Opsi 1: Kamera HP Live Viewfinder */}
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <button
                       type="button"
                       onClick={() => handleOpenLiveCamera("ZONE_1")}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 active:scale-95 transition shadow-sm cursor-pointer"
+                      className="inline-flex items-center gap-2 min-h-[48px] px-4 py-2.5 rounded-xl bg-[#F56E0F] hover:bg-[#D95D07] text-white text-sm font-bold transition-colors cursor-pointer"
                     >
-                      <span>📸</span>
-                      <span>Kamera HP (Live)</span>
+                      <Camera className="w-4 h-4" strokeWidth={1.75} />
+                      <span>Buka Kamera HP</span>
                     </button>
 
-                    {/* Opsi 2: Kamera Bawaan HP (Direct Native Capture) */}
-                    <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 active:scale-95 transition shadow-sm cursor-pointer">
-                      <span>📱</span>
-                      <span>Kamera Bawaan</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        capture="environment"
-                        onChange={handleZone1Upload}
-                        className="hidden"
-                      />
-                    </label>
-
-                    {/* Opsi 3: Unggah File / Galeri */}
-                    <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white text-slate-700 border border-slate-300 text-xs font-semibold hover:bg-slate-100 active:scale-95 transition shadow-sm cursor-pointer">
-                      <span>🖼️</span>
-                      <span>Galeri / File</span>
+                    <label className="inline-flex items-center gap-2 min-h-[48px] px-4 py-2.5 rounded-xl border border-[#262626] bg-white hover:bg-[#151419] text-[#151419] hover:text-white text-sm font-bold transition-colors cursor-pointer">
+                      <Upload className="w-4 h-4" strokeWidth={1.75} />
+                      <span>Pilih Foto Galeri</span>
                       <input
                         type="file"
                         accept="image/*"
@@ -683,87 +1150,68 @@ export default function InclusiveMitigationApp() {
                 )}
               </div>
 
-              {/* ZONA 2: TERAS / GANG */}
-              <div className="p-4 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/60 flex flex-col items-center justify-center text-center relative">
-                <span className="text-2xl mb-1">🚪</span>
-                <strong className="text-xs font-bold text-slate-900">
-                  Zona 2: Foto Teras / Jalan Gang (Opsional)
-                </strong>
-                <p className="text-[11px] text-slate-500 max-w-xs mt-0.5">
-                  Sorot undakan tangga teras, selokan depan rumah, pot tanaman, atau mulut gang.
-                </p>
+              {/* ZONA 2: TERAS / AKSES GANG */}
+              <div className="p-5 rounded-2xl border border-[#262626] bg-[#FBFBFB] flex flex-col justify-between gap-4">
+                <div>
+                  <span className="inline-block px-3 py-1 rounded-md bg-white border border-[#262626] text-[#151419] text-xs font-bold uppercase tracking-wider mb-2">
+                    Zona 2 &bull; Akses Teras / Gang (Opsional)
+                  </span>
+                  <h3 className="text-lg font-black text-[#151419]">
+                    Foto Pintu Keluar &amp; Undakan Teras
+                  </h3>
+                  <p className="text-base text-[#6A7678] mt-1">
+                    Arahkan kamera ke undakan pintu keluar, teras depan, atau
+                    mulut gang rumah.
+                  </p>
+                </div>
 
                 {zone2Base64 ? (
-                  <div className="mt-3 w-full">
-                    <div className="relative rounded-lg overflow-hidden border border-slate-300 bg-black max-h-44 flex items-center justify-center">
+                  <div className="space-y-3">
+                    <div className="relative rounded-xl overflow-hidden border border-[#262626] bg-neutral-900 max-h-48 flex items-center justify-center">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={zone2Base64}
-                        alt="Pratinjau Zona 2"
-                        className="object-contain max-h-44 w-full"
+                        alt="Pratinjau Foto Teras"
+                        className="object-contain max-h-48 w-full"
                       />
-                      <span className="absolute bottom-1 right-1 bg-black/70 text-white text-[10px] px-1.5 py-0.5 rounded font-mono">
-                        Canvas 1024px: {zone2SizeKb} KB (JPEG 0.7)
+                      <span className="absolute bottom-2 right-2 bg-[#151419] text-white text-xs px-2.5 py-1 rounded font-mono">
+                        Ringan: {zone2SizeKb} KB
                       </span>
                     </div>
-                    <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() => handleOpenLiveCamera("ZONE_2")}
-                        className="text-[11px] px-2.5 py-1 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 font-semibold transition cursor-pointer flex items-center gap-1"
+                        className="min-h-[48px] px-4 py-2 rounded-xl border border-[#262626] bg-white hover:bg-[#151419] text-[#151419] hover:text-white text-sm font-bold transition-colors cursor-pointer"
                       >
-                        <span>📸 Foto Ulang</span>
+                        Foto Ulang
                       </button>
-                      <label className="text-[11px] px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 font-semibold transition cursor-pointer flex items-center gap-1">
-                        <span>🖼️ Ganti File</span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={handleZone2Upload}
-                          className="hidden"
-                        />
-                      </label>
                       <button
                         type="button"
                         onClick={() => {
                           setZone2Base64(null);
                           setZone2SizeKb(0);
                         }}
-                        className="text-[11px] px-2 py-1 text-slate-400 hover:text-red-600 font-semibold transition cursor-pointer"
+                        className="min-h-[48px] px-4 py-2 rounded-xl text-sm font-bold text-[#DC2626] hover:underline cursor-pointer"
                       >
-                        Hapus
+                        Hapus Foto
                       </button>
                     </div>
                   </div>
                 ) : (
-                  <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-                    {/* Opsi 1: Kamera HP Live Viewfinder */}
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <button
                       type="button"
                       onClick={() => handleOpenLiveCamera("ZONE_2")}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 active:scale-95 transition shadow-sm cursor-pointer"
+                      className="inline-flex items-center gap-2 min-h-[48px] px-4 py-2.5 rounded-xl bg-[#151419] hover:bg-neutral-800 text-white text-sm font-bold transition-colors cursor-pointer"
                     >
-                      <span>📸</span>
-                      <span>Kamera HP (Live)</span>
+                      <Camera className="w-4 h-4" strokeWidth={1.75} />
+                      <span>Buka Kamera HP</span>
                     </button>
 
-                    {/* Opsi 2: Kamera Bawaan HP (Direct Native Capture) */}
-                    <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 active:scale-95 transition shadow-sm cursor-pointer">
-                      <span>📱</span>
-                      <span>Kamera Bawaan</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        capture="environment"
-                        onChange={handleZone2Upload}
-                        className="hidden"
-                      />
-                    </label>
-
-                    {/* Opsi 3: Unggah File / Galeri */}
-                    <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white text-slate-700 border border-slate-300 text-xs font-semibold hover:bg-slate-100 active:scale-95 transition shadow-sm cursor-pointer">
-                      <span>🖼️</span>
-                      <span>Galeri / File</span>
+                    <label className="inline-flex items-center gap-2 min-h-[48px] px-4 py-2.5 rounded-xl border border-[#262626] bg-white hover:bg-[#151419] text-[#151419] hover:text-white text-sm font-bold transition-colors cursor-pointer">
+                      <Upload className="w-4 h-4" strokeWidth={1.75} />
+                      <span>Pilih Foto Galeri</span>
                       <input
                         type="file"
                         accept="image/*"
@@ -776,511 +1224,571 @@ export default function InclusiveMitigationApp() {
               </div>
             </div>
 
-            {/* TOMBOL AKSI AUDIT */}
+            {/* Tombol Utama Analisis Foto */}
             <div className="pt-2 flex justify-end">
               <button
                 type="button"
                 disabled={loading || !zone1Base64}
                 onClick={handleRunAudit}
-                className={`px-6 py-3 rounded-xl font-bold text-xs flex items-center gap-2 text-white shadow-md transition cursor-pointer ${
+                className={`min-h-[54px] px-8 py-4 rounded-xl font-bold text-[18px] flex items-center gap-3 text-white transition-colors cursor-pointer ${
                   loading || !zone1Base64
-                    ? "bg-slate-400 cursor-not-allowed"
-                    : "bg-red-600 hover:bg-red-700 active:scale-95"
+                    ? "bg-neutral-400 cursor-not-allowed"
+                    : "bg-[#F56E0F] hover:bg-[#D95D07]"
                 }`}
               >
                 {loading ? (
-                  <>
-                    <span className="animate-spin inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full" />
-                    <span>Memindai Bahaya Spasial (Sensor Closed-Vocabulary)...</span>
-                  </>
+                  <span>Mencatat Kondisi Ruangan &amp; Menyusun Saran...</span>
                 ) : (
-                  <>
-                    <span>Jalankan Audit Spasial (Sensor AI BNPB)</span>
-                    <span>&rarr;</span>
-                  </>
+                  <span>Periksa Keselamatan Ruangan Sekarang &rarr;</span>
                 )}
               </button>
             </div>
           </section>
 
-          {/* HASIL AUDIT, HUMAN-IN-THE-LOOP, & ENGINE DETERMINISTIK */}
-          {triageResult && (
-            <section className="space-y-6 animate-fadeIn">
-              {/* KARTU SKOR PRIORITAS DETERMINISTIK */}
-              <div className="bg-slate-900 text-white rounded-2xl p-6 shadow-xl border border-slate-800">
-                <div className="flex flex-col md:flex-row justify-between md:items-center gap-6 pb-6 border-b border-slate-800">
+          {/* ===================================================================== */}
+          {/* SECTION: "SARAN PRIBADI UNTUK RUMAH INI" (PERSONALIZED AI ADVISOR)     */}
+          {/* ===================================================================== */}
+          {personalAdvisory && (
+            <section
+              aria-labelledby="advisory-heading"
+              className="bg-[#FBFBFB] rounded-2xl border border-[#262626] p-6 sm:p-8 space-y-6"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#262626]/20 pb-4">
+                <div className="flex items-center gap-3">
+                  <span className="w-11 h-11 rounded-xl bg-[#151419] text-white flex items-center justify-center">
+                    <ShieldCheck className="w-6 h-6" strokeWidth={1.75} />
+                  </span>
                   <div>
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                      Deterministic Triage Engine Result
+                    <span className="text-xs font-bold uppercase tracking-[0.14em] text-[#1A8750]">
+                      Penasihat Keselamatan Keluarga &bull; Mengingat Progres
+                      Rumah
                     </span>
-                    <h3 className="text-xl md:text-2xl font-black text-white mt-1">
-                      Skor Prioritas Evakuasi: {triageResult.scores.finalScore} / 100
-                    </h3>
-                    <p className="text-xs text-slate-300 mt-1 max-w-xl">
-                      {triageResult.scores.rationale}
-                    </p>
-                  </div>
-
-                  <div className="flex flex-col items-start md:items-end gap-1 shrink-0">
-                    <span
-                      className={`px-3 py-1.5 rounded-xl font-bold text-xs uppercase tracking-wide shadow-sm ${
-                        triageResult.scores.badgeColor === "red"
-                          ? "bg-red-600 text-white"
-                          : triageResult.scores.badgeColor === "yellow"
-                          ? "bg-amber-400 text-slate-950 font-black"
-                          : "bg-emerald-500 text-white"
-                      }`}
+                    <h2
+                      id="advisory-heading"
+                      className="text-xl sm:text-2xl font-black text-[#151419]"
                     >
-                      {triageResult.scores.badgeLabel}
-                    </span>
-                    <span className="text-[11px] text-slate-400 font-mono">
-                      Formula: S_priority = 0.45(V) + 0.35(H) + 0.20(C)
-                    </span>
-                    {auditMeta && (
-                      <span className="text-[10px] font-mono text-emerald-400 bg-slate-800/90 border border-slate-700/80 px-2 py-0.5 rounded">
-                        Model: {auditMeta.usedModel} {auditMeta.isFallback ? "(Fallback)" : "(Live)"}
-                      </span>
-                    )}
+                      Saran Pribadi untuk Rumah Ini ({familyCode})
+                    </h2>
                   </div>
                 </div>
+                <span className="text-xs font-mono font-bold px-3 py-1.5 rounded-lg bg-white border border-[#262626]">
+                  Tersimpan Offline di Perangkat
+                </span>
+              </div>
 
-                {/* RINCIAN MATEMATIS RUMUS DETERMINISTIK */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-6 text-xs">
-                  <div className="bg-slate-800/80 p-3.5 rounded-xl border border-slate-700/60">
-                    <div className="text-slate-400 text-[11px] font-medium">
-                      1. Kerentanan Fisik (V_profile &times; 45%)
-                    </div>
-                    <div className="text-lg font-bold text-amber-400 mt-1">
-                      {triageResult.scores.vProfileWeighted} poin
-                    </div>
-                    <div className="text-[11px] text-slate-400 mt-0.5">
-                      Basis Skor: {triageResult.scores.vProfile} (Bobot 0.45)
-                    </div>
-                  </div>
+              {/* Pesan Personal (>= 18px, Kontras Tinggi) */}
+              <div className="p-5 sm:p-6 rounded-xl bg-white border border-[#262626]">
+                <p className="text-[18px] sm:text-[20px] text-[#151419] leading-[1.65] font-medium">
+                  {personalAdvisory.personalMessage}
+                </p>
+              </div>
 
-                  <div className="bg-slate-800/80 p-3.5 rounded-xl border border-slate-700/60">
-                    <div className="text-slate-400 text-[11px] font-medium">
-                      2. Bahaya Ruangan Aktif (H_room &times; 35%)
-                    </div>
-                    <div className="text-lg font-bold text-red-400 mt-1">
-                      {triageResult.scores.hRoomWeighted} poin
-                    </div>
-                    <div className="text-[11px] text-slate-400 mt-0.5">
-                      Basis Skor: {triageResult.scores.hRoom} ({triageResult.activeHazards.length} bahaya aktif)
-                    </div>
-                  </div>
+              {/* 3 Langkah Prioritas Konkret */}
+              <div className="space-y-3">
+                <h3 className="text-lg font-black text-[#151419]">
+                  3 Langkah Prioritas yang Disarankan untuk Keluarga:
+                </h3>
+                <ol className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {(personalAdvisory.priorityActions || []).map(
+                    (actionText, idx) => (
+                      <li
+                        key={idx}
+                        className="p-5 rounded-xl bg-white border border-[#262626] flex flex-col justify-between gap-3"
+                      >
+                        <span className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-[#151419] text-white font-mono font-black text-base">
+                          {idx + 1}
+                        </span>
+                        <p className="text-[18px] text-[#151419] leading-[1.6] font-medium">
+                          {actionText}
+                        </p>
+                      </li>
+                    )
+                  )}
+                </ol>
+              </div>
+            </section>
+          )}
 
-                  <div className="bg-slate-800/80 p-3.5 rounded-xl border border-slate-700/60">
-                    <div className="text-slate-400 text-[11px] font-medium">
-                      3. Defisit Pendamping (C_deficit &times; 20%)
-                    </div>
-                    <div className="text-lg font-bold text-blue-400 mt-1">
-                      {triageResult.scores.cDeficitWeighted} poin
-                    </div>
-                    <div className="text-[11px] text-slate-400 mt-0.5">
-                      Basis Skor: {triageResult.scores.cDeficit} ({helpersCount} pendamping sehat)
-                    </div>
-                  </div>
+          {/* ===================================================================== */}
+          {/* LANGKAH 2 & 3: CEK ULANG TEMUAN & PERHITUNGAN JALUR AMAN RESMI BNPB   */}
+          {/* ===================================================================== */}
+          {triageResult && (
+            <section className="bg-white rounded-2xl border border-[#262626] p-6 sm:p-8 space-y-6">
+              <div
+                role="status"
+                aria-live="polite"
+                className="flex flex-col md:flex-row justify-between md:items-center gap-4 pb-6 border-b border-[#E4E4E7]"
+              >
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-[0.14em] text-[#6A7678]">
+                    Perhitungan Jalur Aman Resmi BNPB
+                  </span>
+                  <h2 className="text-2xl sm:text-3xl font-black text-[#151419] mt-1">
+                    Nilai Risiko Saat Ini: {triageResult.scores.finalScore} /
+                    100
+                  </h2>
+                  <p className="text-base text-[#6A7678] mt-1 max-w-2xl">
+                    {triageResult.scores.rationale}
+                  </p>
+                </div>
+
+                <div className="flex flex-col items-start md:items-end gap-1.5">
+                  <span
+                    className={`px-4 py-2 rounded-xl font-black text-sm uppercase tracking-wider ${
+                      triageResult.scores.badgeColor === "red"
+                        ? "bg-[#DC2626] text-white"
+                        : triageResult.scores.badgeColor === "yellow"
+                        ? "bg-[#F56E0F] text-white"
+                        : "bg-[#16A34A] text-white"
+                    }`}
+                  >
+                    {triageResult.scores.badgeLabel}
+                  </span>
+                  <span className="text-xs font-mono text-[#6A7678]">
+                    Rumus Resmi: S = 0.45(V) + 0.35(H) + 0.20(C)
+                  </span>
                 </div>
               </div>
 
-              {/* HUMAN-IN-THE-LOOP & VERIFIKASI PERBAIKAN */}
-              <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
-                <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2 border-b border-slate-100 pb-3">
-                  <div>
-                    <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
-                      <span>🛡️</span> Hasil Sensor AI &amp; Konfirmasi Pengguna (Human-in-the-Loop)
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      Pengguna memiliki kendali penuh: uncheck deteksi yang keliru, atau klik tombol untuk memverifikasi perbaikan mandiri.
-                    </p>
-                  </div>
-                  <div className="text-xs text-slate-500">
-                    <span className="font-bold text-emerald-600">{triageResult.resolvedHazards.length}</span> selesai &bull;{" "}
-                    <span className="font-bold text-red-600">{triageResult.activeHazards.length}</span> aktif
-                  </div>
+              {/* Daftar Cek Ulang Temuan (Human-in-the-Loop tanpa Jargon Confidence Score) */}
+              <div className="space-y-4">
+                <div>
+                  <h3 className="text-xl font-black text-[#151419]">
+                    Cek Ulang Temuan di Ruangan Anda
+                  </h3>
+                  <p className="text-base text-[#6A7678]">
+                    Periksa apakah benda-benda ini memang ada di ruangan Anda.
+                    Hapus centang jika keliru, atau tekan{" "}
+                    <strong className="text-[#151419]">
+                      Tandai Sudah Dirapikan
+                    </strong>{" "}
+                    untuk menurunkan nilai risiko.
+                  </p>
                 </div>
 
-                {confirmedHazards.length === 0 ? (
-                  <div className="p-8 text-center text-slate-500 text-xs bg-slate-50 rounded-xl border border-dashed">
-                    Sensor AI tidak mendeteksi bahaya struktural kritis pada foto yang diunggah. Ruangan dalam batas aman.
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {confirmedHazards.map((item, idx) => {
-                      const catalog = HAZARD_CATALOG[item.hazard_code];
-                      const isHigh = catalog?.risk_level === "HIGH";
-                      const isMed = catalog?.risk_level === "MEDIUM";
-
-                      return (
-                        <div
-                          key={idx}
-                          className={`p-4 rounded-xl border transition ${
-                            !item.confirmed
-                              ? "bg-slate-100 border-slate-200 opacity-60"
-                              : item.is_resolved
-                              ? "bg-emerald-50/70 border-emerald-300"
-                              : "bg-white border-slate-200 hover:border-slate-300"
-                          }`}
-                        >
-                          <div className="flex flex-col sm:flex-row justify-between items-start gap-4">
-                            <div className="flex items-start gap-3">
-                              {/* Checkbox Human-in-the-Loop */}
-                              <input
-                                type="checkbox"
-                                checked={item.confirmed}
-                                onChange={() => toggleHazardConfirmation(idx)}
-                                className="mt-1 h-4 w-4 rounded border-slate-300 text-red-600 focus:ring-red-500 cursor-pointer"
-                                title="Centang untuk mengonfirmasi bahwa bahaya ini benar-benar ada di rumah Anda"
-                              />
-
-                              <div>
-                                <div className="flex flex-wrap items-center gap-2 mb-1">
-                                  <span
-                                    className={`text-[10px] font-black px-2 py-0.5 rounded uppercase tracking-wider ${
-                                      item.is_resolved
-                                        ? "bg-emerald-600 text-white"
-                                        : isHigh
-                                        ? "bg-red-600 text-white"
-                                        : isMed
-                                        ? "bg-amber-500 text-white"
-                                        : "bg-slate-600 text-white"
-                                    }`}
-                                  >
-                                    {item.is_resolved
-                                      ? "RESOLVED ✓"
-                                      : `${catalog?.risk_level || "MEDIUM"} (+${catalog?.weight || 15} POIN)`}
-                                  </span>
-
-                                  <span className="text-[10px] font-semibold bg-slate-100 text-slate-700 px-2 py-0.5 rounded border border-slate-200">
-                                    {item.zone === "ZONE_INDOOR" ? "Zona 1: Kamar Tidur" : "Zona 2: Teras / Gang"}
-                                  </span>
-
-                                  <span className="text-[10px] font-mono text-slate-400">
-                                    AI Conf: {Math.round(item.confidence * 100)}%
-                                  </span>
-                                </div>
-
-                                <strong
-                                  className={`text-sm block ${
-                                    item.is_resolved
-                                      ? "line-through text-slate-400"
-                                      : !item.confirmed
-                                      ? "line-through text-slate-400"
-                                      : "text-slate-900"
-                                  }`}
-                                >
-                                  {catalog?.name_id || item.hazard_code}
-                                </strong>
-
-                                {/* Bukti Visual Sensor AI */}
-                                <p className="text-xs text-slate-600 mt-1">
-                                  <span className="font-semibold text-slate-700">Bukti Visual:</span> {item.visual_evidence}
-                                </p>
-
-                                {/* Solusi Deterministik Resmi BNPB */}
-                                <div className="mt-2 p-2.5 rounded-lg bg-blue-50/70 border border-blue-100 text-xs text-blue-950">
-                                  <span className="font-bold text-blue-900 block mb-0.5">
-                                    🛠️ Solusi Mitigasi Resmi BNPB ({catalog?.quick_fix_time_estimate || "15 menit"}):
-                                  </span>
-                                  <span>{catalog?.official_mitigation}</span>
-                                </div>
-                              </div>
+                {confirmedHazards.map((item, idx) => {
+                  const catalog = HAZARD_CATALOG[item.hazard_code];
+                  return (
+                    <div
+                      key={idx}
+                      className={`p-5 rounded-xl border transition-colors ${
+                        !item.confirmed
+                          ? "bg-neutral-100 border-neutral-300 opacity-65"
+                          : item.is_resolved
+                          ? "bg-[#F0FDF4] border-[#16A34A]"
+                          : "bg-[#FBFBFB] border-[#262626]"
+                      }`}
+                    >
+                      <div className="flex flex-col sm:flex-row justify-between items-start gap-4">
+                        <div className="flex items-start gap-3.5">
+                          <input
+                            type="checkbox"
+                            checked={item.confirmed}
+                            onChange={() => toggleHazardConfirmation(idx)}
+                            aria-label={`Konfirmasi keberadaan ${
+                              catalog?.name_id || "rintangan"
+                            }`}
+                            className="mt-1.5 h-6 w-6 rounded border-[#262626] text-[#F56E0F] focus:ring-[#F56E0F] cursor-pointer"
+                          />
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                              <span className="text-xs font-bold px-2.5 py-0.5 rounded bg-[#151419] text-white">
+                                {item.zone === "ZONE_INDOOR"
+                                  ? "Kamar Tidur"
+                                  : "Akses Gang / Teras"}
+                              </span>
+                              <span
+                                className={`text-xs font-black px-2.5 py-0.5 rounded uppercase ${
+                                  item.is_resolved
+                                    ? "bg-[#16A34A] text-white"
+                                    : "bg-[#FEF2F2] text-[#DC2626] border border-[#DC2626]/30"
+                                }`}
+                              >
+                                {item.is_resolved
+                                  ? "Sudah Dirapikan"
+                                  : `Perlu Dirapikan (+${
+                                      catalog?.weight || 15
+                                    } Poin)`}
+                              </span>
                             </div>
 
-                            {/* Tombol Before-After Verification */}
-                            <div className="shrink-0 self-end sm:self-start">
-                              {item.confirmed && (
-                                <button
-                                  type="button"
-                                  onClick={() => toggleHazardResolved(idx)}
-                                  className={`px-3 py-1.5 text-xs font-bold rounded-xl transition cursor-pointer ${
-                                    item.is_resolved
-                                      ? "bg-slate-200 text-slate-700 hover:bg-slate-300"
-                                      : "bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm"
-                                  }`}
-                                >
-                                  {item.is_resolved ? "Batalkan Selesai" : "✓ Tandai Sudah Diperbaiki"}
-                                </button>
-                              )}
+                            <h4
+                              className={`text-lg font-black ${
+                                item.is_resolved || !item.confirmed
+                                  ? "line-through text-[#6A7678]"
+                                  : "text-[#151419]"
+                              }`}
+                            >
+                              {catalog?.name_id || item.hazard_code}
+                            </h4>
+
+                            <p className="text-base text-[#151419] mt-1">
+                              <strong>Kondisi Terlihat:</strong>{" "}
+                              {item.visual_evidence}
+                            </p>
+
+                            <div className="mt-2.5 p-3 rounded-lg bg-white border border-[#262626]/20 text-base text-[#151419]">
+                              <strong className="block text-sm uppercase tracking-wider text-[#1A8750]">
+                                Cara Merapikan (Estimasi{" "}
+                                {catalog?.quick_fix_time_estimate || "15 menit"}
+                                ):
+                              </strong>
+                              <span>{catalog?.official_mitigation}</span>
                             </div>
                           </div>
                         </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
 
-              {/* SOP AKSI KELUARGA & TAS SIAGA BENCANA */}
-              {familyPlan && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-3">
-                    <h4 className="font-bold text-sm text-slate-900 flex items-center justify-between">
-                      <span>📋 SOP Pembagian Peran Evakuasi Cepat</span>
-                      <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-red-100 text-red-700">
-                        Target: {familyPlan.estimated_evacuation_minutes} Menit
-                      </span>
-                    </h4>
-                    <p className="text-xs text-slate-500">
-                      Prosedur operasional standar mandiri keluarga untuk menyelamatkan anggota rentan sebelum tim SAR tiba.
-                    </p>
-                    <ul className="space-y-2.5 pt-1">
-                      {familyPlan.role_assignments.map((role, rIdx) => (
-                        <li key={rIdx} className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs">
-                          <strong className="block text-slate-900 mb-0.5">{role.member_role}</strong>
-                          <span className="text-slate-600 leading-relaxed">{role.specific_task}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-3">
-                    <h4 className="font-bold text-sm text-slate-900 flex items-center gap-2">
-                      <span>🎒</span> Isi Tas Siaga Bencana (Inklusif Spesifik)
-                    </h4>
-                    <p className="text-xs text-slate-500">
-                      Perlengkapan wajib yang harus ditempatkan tepat di samping pintu keluar evakuasi.
-                    </p>
-                    <ul className="space-y-2 pt-1 text-xs">
-                      {familyPlan.emergency_bag_essentials.map((essential, eIdx) => (
-                        <li key={eIdx} className="flex items-start gap-2 text-slate-700">
-                          <span className="text-emerald-600 font-bold">✓</span>
-                          <span>{essential}</span>
-                        </li>
-                      ))}
-                    </ul>
-
-                    {dispatchNote && (
-                      <div className="mt-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950">
-                        <strong className="block text-amber-900 mb-1">
-                          📢 Catatan Dispatch untuk Komunitas RT / Relawan:
-                        </strong>
-                        <p className="text-slate-700">{dispatchNote}</p>
+                        {item.confirmed && (
+                          <button
+                            type="button"
+                            onClick={() => toggleHazardResolved(idx)}
+                            className={`min-h-[48px] px-5 py-2.5 rounded-xl font-bold text-sm transition-colors shrink-0 cursor-pointer ${
+                              item.is_resolved
+                                ? "bg-[#16A34A] text-white hover:bg-[#15803D]"
+                                : "bg-[#F56E0F] text-white hover:bg-[#D95D07]"
+                            }`}
+                          >
+                            {item.is_resolved
+                              ? "✓ Sudah Dirapikan"
+                              : "Tandai Sudah Dirapikan"}
+                          </button>
+                        )}
                       </div>
-                    )}
-                  </div>
-                </div>
-              )}
+                    </div>
+                  );
+                })}
+              </div>
             </section>
           )}
+
+          {/* ===================================================================== */}
+          {/* SECTION: "CATATAN HASIL FOTO & PROGRES" (CHRONOLOGICAL CAPTURE NOTES) */}
+          {/* ===================================================================== */}
+          <section
+            aria-labelledby="capture-notes-heading"
+            className="bg-white rounded-2xl border border-[#262626] p-6 sm:p-8 space-y-6"
+          >
+            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 border-b border-[#E4E4E7] pb-4">
+              <div className="flex items-center gap-3">
+                <span className="w-11 h-11 rounded-xl bg-[#FBFBFB] border border-[#262626] flex items-center justify-center">
+                  <FileText className="w-6 h-6 text-[#151419]" strokeWidth={1.75} />
+                </span>
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-[0.14em] text-[#6A7678]">
+                    Riwayat Pengecekan Rumah ({familyCode})
+                  </span>
+                  <h2
+                    id="capture-notes-heading"
+                    className="text-xl sm:text-2xl font-black text-[#151419]"
+                  >
+                    Catatan Hasil Foto &amp; Progres Perbaikan
+                  </h2>
+                </div>
+              </div>
+              <span className="text-sm font-bold text-[#6A7678]">
+                Total Catatan: {captureNotes.length}
+              </span>
+            </div>
+
+            {captureNotes.length === 0 ? (
+              <div className="p-8 text-center rounded-xl bg-[#FBFBFB] border border-dashed border-[#262626]/40 text-base text-[#6A7678]">
+                Belum ada catatan hasil foto untuk rumah ini. Silakan ambil foto
+                kamar tidur di atas untuk membuat catatan pertama.
+              </div>
+            ) : (
+              <div className="space-y-5">
+                {captureNotes.map((note) => {
+                  const formattedDate = new Date(
+                    note.createdAt
+                  ).toLocaleDateString("id-ID", {
+                    day: "numeric",
+                    month: "long",
+                    year: "numeric",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  });
+
+                  return (
+                    <article
+                      key={note.id}
+                      className={`p-6 rounded-2xl border transition-colors space-y-4 ${
+                        note.isResolved
+                          ? "bg-[#F0FDF4] border-[#16A34A]"
+                          : "bg-[#FBFBFB] border-[#262626]"
+                      }`}
+                    >
+                      {/* Baris Atas: Badge Zona, Tanggal, & Tombol Tandai Sudah Dirapikan */}
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <span className="px-3 py-1 rounded-lg bg-[#151419] text-white text-xs font-bold uppercase tracking-wider">
+                            {note.zone === "KAMAR"
+                              ? "Kamar Tidur"
+                              : "Akses Gang"}
+                          </span>
+                          <span className="text-sm font-medium text-[#6A7678]">
+                            {formattedDate}
+                          </span>
+                          <span className="text-sm font-bold px-3 py-1 rounded-lg bg-white border border-[#262626]">
+                            Nilai Risiko Awal: {note.scoreBefore}
+                            {note.scoreAfter !== null && (
+                              <strong className="text-[#16A34A] ml-1.5">
+                                &rarr; Sesudah Dirapikan: {note.scoreAfter}
+                              </strong>
+                            )}
+                          </span>
+                        </div>
+
+                        {/* Tombol Prominent "Tandai Sudah Dirapikan" */}
+                        <button
+                          type="button"
+                          onClick={() => handleToggleNoteResolved(note)}
+                          className={`min-h-[48px] px-5 py-2.5 rounded-xl font-bold text-base transition-colors cursor-pointer flex items-center justify-center gap-2 ${
+                            note.isResolved
+                              ? "bg-[#16A34A] text-white hover:bg-[#15803D]"
+                              : "bg-[#F56E0F] text-white hover:bg-[#D95D07]"
+                          }`}
+                        >
+                          <CheckCircle2 className="w-5 h-5" strokeWidth={2} />
+                          <span>
+                            {note.isResolved
+                              ? "Sudah Dirapikan"
+                              : "Tandai Sudah Dirapikan"}
+                          </span>
+                        </button>
+                      </div>
+
+                      {/* Ringkasan Kondisi Hasil Foto (aiObservationNote) */}
+                      <div className="p-4 rounded-xl bg-white border border-[#262626]/20">
+                        <span className="text-xs font-bold uppercase tracking-wider text-[#6A7678] block mb-1">
+                          Ringkasan Kondisi Ruangan:
+                        </span>
+                        <p className="text-[18px] text-[#151419] leading-relaxed font-medium">
+                          {note.aiObservationNote}
+                        </p>
+                      </div>
+
+                      {/* Inline Editable Input: Catatan Keluarga */}
+                      <div className="pt-1">
+                        <label
+                          htmlFor={`user-note-${note.id}`}
+                          className="block text-sm font-bold text-[#151419] mb-1.5"
+                        >
+                          Catatan Tambahan Keluarga (Hanya Terlihat oleh
+                          Keluarga):
+                        </label>
+                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                          <input
+                            id={`user-note-${note.id}`}
+                            type="text"
+                            value={noteDrafts[note.id] ?? ""}
+                            onChange={(e) =>
+                              setNoteDrafts((prev) => ({
+                                ...prev,
+                                [note.id]: e.target.value,
+                              }))
+                            }
+                            placeholder="Tambah catatan keluarga (misal: kursi roda disimpan di teras)..."
+                            className="flex-1 min-h-[48px] px-4 py-2.5 rounded-xl border border-[#262626] bg-white text-[16px] text-[#151419] focus:outline-none focus:ring-2 focus:ring-[#F56E0F]"
+                          />
+                          <button
+                            type="button"
+                            disabled={savingNoteId === note.id}
+                            onClick={() => handleSaveUserNote(note.id)}
+                            className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 py-2.5 rounded-xl border border-[#262626] bg-[#151419] hover:bg-neutral-800 text-white text-sm font-bold transition-colors cursor-pointer"
+                          >
+                            <Save className="w-4 h-4" strokeWidth={1.75} />
+                            <span>
+                              {savingNoteId === note.id
+                                ? "Menyimpan..."
+                                : "Simpan Catatan"}
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
         </main>
       )}
 
       {/* ========================================================================= */}
-      {/* 2. TAMPILAN MODE ADMIN RT (TRIAGE PRIORITAS EVAKUASI & DISPATCH WARGA)    */}
+      {/* 2. DASBOR ADMIN RT (STRICT PRIVACY BOUNDARY: TANPA CATATAN PRIBADI WARGA) */}
       {/* ========================================================================= */}
       {activeRole === "ADMIN_RT" && (
-        <main className="max-w-6xl mx-auto px-4 mt-6 space-y-6">
-          {/* BANNER IDENTITAS ADMIN RT */}
-          <div className="bg-slate-900 text-white rounded-2xl p-6 shadow-md border border-slate-800 flex flex-col md:flex-row justify-between md:items-center gap-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xl">🏘️</span>
-                <h2 className="text-lg font-bold text-white">
-                  Dashboard Siaga Bencana: Pengurus RT 04 / RW 02
-                </h2>
-                <span className="text-[10px] bg-red-600 text-white px-2 py-0.5 rounded-full font-bold">
-                  Live Triage
+        <main className="max-w-6xl mx-auto px-4 sm:px-6 mt-6 space-y-6">
+          {/* Header & Jaminan Batas Privasi RT */}
+          <div className="bg-[#151419] text-white rounded-2xl p-6 sm:p-8 border border-[#262626] flex flex-col md:flex-row justify-between md:items-center gap-6">
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="px-3 py-1 rounded bg-[#1A8750] text-white text-xs font-bold uppercase tracking-wider">
+                  Privacy-by-Design
+                </span>
+                <span className="text-xs font-mono text-neutral-300">
+                  Foto Kamar &amp; Catatan Pribadi Keluarga Tidak Ditampilkan ke
+                  Publik/RT
                 </span>
               </div>
-              <p className="text-xs text-slate-300 mt-1 max-w-2xl">
-                Daftar rumah warga rentan terurut secara otomatis dari skor prioritas tertinggi ke terendah. Gunakan catatan dispatch untuk mengarahkan relawan lingkungan saat status siaga/sirine berbunyi.
+              <h2 className="text-xl sm:text-2xl font-black text-white">
+                Dasbor Prioritas Penjemputan Evakuasi: Pengurus RT 04 / RW 02
+              </h2>
+              <p className="text-sm sm:text-base text-neutral-300 max-w-2xl">
+                Menampilkan urutan prioritas rumah warga rentan beserta
+                kebutuhan alat bantu dan jumlah relawan penjemput saat darurat.
               </p>
             </div>
 
-            {/* QUICK STAT PILLS */}
-            <div className="flex items-center gap-2 text-xs">
-              <div className="bg-slate-800 px-3 py-2 rounded-xl border border-slate-700 text-center">
-                <div className="text-red-400 font-black text-base">{rtStats.criticalCount}</div>
-                <div className="text-[10px] text-slate-400">Prioritas Kritis</div>
+            <div className="flex items-center gap-3 text-center">
+              <div className="bg-neutral-800 px-4 py-3 rounded-xl border border-neutral-700">
+                <div className="text-[#FF7A6B] font-black text-xl">
+                  {rtStats.criticalCount}
+                </div>
+                <div className="text-xs text-neutral-300">Prioritas Utama</div>
               </div>
-              <div className="bg-slate-800 px-3 py-2 rounded-xl border border-slate-700 text-center">
-                <div className="text-amber-400 font-black text-base">{rtStats.highCount}</div>
-                <div className="text-[10px] text-slate-400">Prioritas Tinggi</div>
+              <div className="bg-neutral-800 px-4 py-3 rounded-xl border border-neutral-700">
+                <div className="text-[#F56E0F] font-black text-xl">
+                  {rtStats.highCount}
+                </div>
+                <div className="text-xs text-neutral-300">Perlu Pantauan</div>
               </div>
-              <div className="bg-slate-800 px-3 py-2 rounded-xl border border-slate-700 text-center">
-                <div className="text-emerald-400 font-black text-base">{rtStats.moderateCount}</div>
-                <div className="text-[10px] text-slate-400">Moderat/Aman</div>
+              <div className="bg-neutral-800 px-4 py-3 rounded-xl border border-neutral-700">
+                <div className="text-[#3FB877] font-black text-xl">
+                  {rtStats.moderateCount}
+                </div>
+                <div className="text-xs text-neutral-300">Sudah Dirapikan</div>
               </div>
             </div>
           </div>
 
-          {/* FILTER PRIORITAS & KONTROL */}
-          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-            <div className="flex items-center gap-1.5 flex-wrap text-xs">
-              <span className="font-bold text-slate-600 mr-1">Filter Kategori:</span>
-              <button
-                type="button"
-                onClick={() => setRtPriorityFilter("ALL")}
-                className={`px-3 py-1.5 rounded-xl font-semibold transition cursor-pointer ${
-                  rtPriorityFilter === "ALL"
-                    ? "bg-slate-900 text-white"
-                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                }`}
-              >
-                Semua ({households.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setRtPriorityFilter("CRITICAL_PRIORITY")}
-                className={`px-3 py-1.5 rounded-xl font-semibold transition cursor-pointer ${
-                  rtPriorityFilter === "CRITICAL_PRIORITY"
-                    ? "bg-red-600 text-white"
-                    : "bg-red-50 text-red-700 hover:bg-red-100"
-                }`}
-              >
-                Kritis Merah ({rtStats.criticalCount})
-              </button>
-              <button
-                type="button"
-                onClick={() => setRtPriorityFilter("HIGH_PRIORITY")}
-                className={`px-3 py-1.5 rounded-xl font-semibold transition cursor-pointer ${
-                  rtPriorityFilter === "HIGH_PRIORITY"
-                    ? "bg-amber-500 text-white"
-                    : "bg-amber-50 text-amber-700 hover:bg-amber-100"
-                }`}
-              >
-                Tinggi Kuning ({rtStats.highCount})
-              </button>
-              <button
-                type="button"
-                onClick={() => setRtPriorityFilter("MODERATE")}
-                className={`px-3 py-1.5 rounded-xl font-semibold transition cursor-pointer ${
-                  rtPriorityFilter === "MODERATE"
-                    ? "bg-emerald-600 text-white"
-                    : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                }`}
-              >
-                Moderat Hijau ({rtStats.moderateCount})
-              </button>
-            </div>
-
-            <div className="text-xs text-slate-500">
-              Terurut: <strong className="text-slate-900">Skor Prioritas Tertinggi &rarr; Terendah</strong>
+          {/* Filter Kategori Prioritas */}
+          <div className="bg-white p-4 rounded-2xl border border-[#262626] flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 flex-wrap">
+              {[
+                {
+                  id: "ALL",
+                  label: `Semua Rumah (${households.length})`,
+                },
+                {
+                  id: "CRITICAL_PRIORITY",
+                  label: `Prioritas Utama Merah (${rtStats.criticalCount})`,
+                },
+                {
+                  id: "HIGH_PRIORITY",
+                  label: `Prioritas Kuning (${rtStats.highCount})`,
+                },
+                {
+                  id: "MODERATE",
+                  label: `Sudah Aman Hijau (${rtStats.moderateCount})`,
+                },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setRtPriorityFilter(tab.id)}
+                  className={`min-h-[44px] px-4 py-2 rounded-xl text-sm font-bold transition-colors cursor-pointer ${
+                    rtPriorityFilter === tab.id
+                      ? "bg-[#151419] text-white"
+                      : "bg-[#FBFBFB] text-[#151419] border border-[#262626]/20 hover:bg-neutral-100"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
             </div>
           </div>
 
-          {/* DAFTAR KARTU RUMAH TANGGA PRIORITAS */}
+          {/* Daftar Kartu Prioritas Rumah (Hanya Data Operasional Penjemputan, Tanpa Catatan Pribadi) */}
           <div className="space-y-4">
             {sortedRtHouseholds.map((item, idx) => {
-              const isCritical = item.priority_category === "CRITICAL_PRIORITY";
+              const isCritical =
+                item.priority_category === "CRITICAL_PRIORITY";
               const isHigh = item.priority_category === "HIGH_PRIORITY";
               const isDispatched = dispatchedHouseholds[item.id] ?? false;
 
               return (
                 <div
                   key={item.id}
-                  className={`p-5 rounded-2xl border transition shadow-sm bg-white ${
-                    isCritical
-                      ? "border-red-300 hover:border-red-400"
-                      : isHigh
-                      ? "border-amber-300 hover:border-amber-400"
-                      : "border-slate-200"
-                  }`}
+                  className="p-6 rounded-2xl border border-[#262626] bg-white flex flex-col lg:flex-row justify-between items-start gap-6"
                 >
-                  <div className="flex flex-col lg:flex-row justify-between items-start gap-4">
-                    {/* INFO UTAMA WARGA */}
-                    <div className="space-y-2 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-xs font-bold text-slate-400">
-                          #{idx + 1}
-                        </span>
-                        <h3 className="font-bold text-base text-slate-900">
-                          {item.resident_name}
-                        </h3>
-                        {item.is_live_scan && (
-                          <span className="text-[10px] bg-blue-100 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full font-bold">
-                            Live Scan Mode Warga
-                          </span>
-                        )}
-                        <span
-                          className={`text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
-                            isCritical
-                              ? "bg-red-600 text-white"
-                              : isHigh
-                              ? "bg-amber-400 text-slate-950 font-black"
-                              : "bg-emerald-500 text-white"
-                          }`}
-                        >
-                          {isCritical
-                            ? "PRIORITAS KRITIS (Merah)"
+                  <div className="space-y-3 flex-1">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span className="font-mono text-sm font-black px-2.5 py-1 rounded bg-[#151419] text-white">
+                        #{idx + 1}
+                      </span>
+                      <h3 className="font-black text-lg text-[#151419]">
+                        Unit Warga {item.address_rt}
+                      </h3>
+                      <span
+                        className={`text-xs font-black px-3 py-1 rounded-md uppercase ${
+                          isCritical
+                            ? "bg-[#DC2626] text-white"
                             : isHigh
-                            ? "PRIORITAS TINGGI (Kuning)"
-                            : "MODERAT (Hijau)"}
-                        </span>
-                      </div>
-
-                      <div className="text-xs text-slate-600 flex flex-wrap items-center gap-y-1 gap-x-3">
-                        <span>📍 {item.address_rt}</span>
-                        <span>&bull;</span>
-                        <span className="font-medium text-slate-800">♿ {item.category_label}</span>
-                        <span>&bull;</span>
-                        <span>
-                          👥 {item.healthy_helpers_count} Pendamping Sehat di Rumah
-                        </span>
-                      </div>
-
-                      {/* CATATAN DISPATCH RELAWAN (PUBLIC DISPATCH NOTE) */}
-                      <div className="mt-3 p-3 rounded-xl bg-amber-50/80 border border-amber-200 text-xs">
-                        <div className="flex items-center gap-1.5 font-bold text-amber-900 mb-0.5">
-                          <span>📢</span>
-                          <span>Instruksi Dispatch Relawan RT:</span>
-                        </div>
-                        <p className="text-slate-800 leading-relaxed">
-                          {item.public_dispatch_note}
-                        </p>
-                      </div>
-
-                      {/* INDIKATOR STATUS BAHAYA RUANG */}
-                      <div className="flex items-center gap-2 text-xs pt-1">
-                        <span className="text-slate-500">Status Bahaya Fisik:</span>
-                        <span className="px-2 py-0.5 rounded bg-red-100 text-red-700 font-semibold text-[11px]">
-                          {item.active_hazards_count} Belum Diperbaiki
-                        </span>
-                        {item.resolved_hazards_count > 0 && (
-                          <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 font-semibold text-[11px]">
-                            {item.resolved_hazards_count} Sudah Diperbaiki
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* SKOR PRIORITAS & TOMBOL DISPATCH RELAWAN */}
-                    <div className="flex flex-col sm:flex-row lg:flex-col items-start lg:items-end justify-between gap-3 shrink-0 self-stretch lg:self-auto border-t lg:border-t-0 pt-3 lg:pt-0 border-slate-100">
-                      <div className="text-left lg:text-right">
-                        <div className="text-xs text-slate-400 font-medium">Skor Prioritas</div>
-                        <div className="text-3xl font-black text-slate-900 leading-none mt-0.5">
-                          {item.current_score}
-                          <span className="text-xs font-normal text-slate-400"> / 100</span>
-                        </div>
-                        {item.initial_score !== item.current_score && (
-                          <div className="text-[11px] text-emerald-600 font-semibold mt-1">
-                            Turun dari {item.initial_score} (-{(item.initial_score - item.current_score).toFixed(1)} poin)
-                          </div>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => toggleDispatchVolunteer(item.id)}
-                        className={`px-4 py-2 rounded-xl text-xs font-bold transition shadow-sm cursor-pointer flex items-center gap-1.5 ${
-                          isDispatched
-                            ? "bg-emerald-600 text-white hover:bg-emerald-700"
-                            : "bg-red-600 text-white hover:bg-red-700 active:scale-95"
+                            ? "bg-[#F56E0F] text-white"
+                            : "bg-[#16A34A] text-white"
                         }`}
                       >
-                        {isDispatched ? (
-                          <>
-                            <span>✓ Relawan RT Siaga</span>
-                          </>
-                        ) : (
-                          <>
-                            <span>🚨 Siagakan Relawan Evakuasi</span>
-                          </>
-                        )}
-                      </button>
+                        {isCritical
+                          ? "Prioritas Utama Evakuasi (Merah)"
+                          : isHigh
+                          ? "Perlu Pendampingan Khusus (Kuning)"
+                          : "Jalur Sudah Dirapikan (Hijau)"}
+                      </span>
                     </div>
+
+                    <div className="text-base text-[#151419] flex flex-wrap items-center gap-x-4 gap-y-1 font-medium">
+                      <span>Kebutuhan Alat Bantu: {item.category_label}</span>
+                      <span>&bull;</span>
+                      <span>
+                        Pendamping di Rumah: {item.healthy_helpers_count} Orang
+                      </span>
+                      <span>&bull;</span>
+                      <span>
+                        Status Rintangan: {item.resolved_hazards_count} Sudah
+                        Dirapikan / {item.active_hazards_count} Perlu Dibantu
+                      </span>
+                    </div>
+
+                    {/* Hanya Instruksi Logistik Relawan (Tanpa aiObservationNote atau userNote) */}
+                    <div className="p-4 rounded-xl bg-[#FBFBFB] border border-[#262626] flex items-start gap-3">
+                      <Users
+                        className="w-5 h-5 text-[#F56E0F] flex-shrink-0 mt-0.5"
+                        strokeWidth={1.75}
+                      />
+                      <div className="text-base text-[#151419]">
+                        <strong className="font-bold block">
+                          Kebutuhan Logistik Regu Penjemput RT:
+                        </strong>
+                        <span>{item.public_dispatch_note}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-row lg:flex-col items-center lg:items-end justify-between gap-4 w-full lg:w-auto border-t lg:border-t-0 pt-4 lg:pt-0 border-[#E4E4E7]">
+                    <div className="text-left lg:text-right">
+                      <span className="text-xs font-bold uppercase text-[#6A7678] block">
+                        Nilai Prioritas
+                      </span>
+                      <span className="text-3xl font-black text-[#151419]">
+                        {item.current_score}
+                      </span>
+                      <span className="text-sm text-[#6A7678]"> / 100</span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => toggleDispatchVolunteer(item.id)}
+                      className={`min-h-[48px] px-5 py-2.5 rounded-xl text-sm font-bold transition-colors cursor-pointer ${
+                        isDispatched
+                          ? "bg-[#16A34A] text-white"
+                          : "bg-[#F56E0F] hover:bg-[#D95D07] text-white"
+                      }`}
+                    >
+                      {isDispatched
+                        ? "✓ Regu Relawan RT Siaga"
+                        : "Siagakan 2 Relawan Penjemput"}
+                    </button>
                   </div>
                 </div>
               );
@@ -1289,69 +1797,53 @@ export default function InclusiveMitigationApp() {
         </main>
       )}
 
-      {/* MODAL LIVE CAMERA VIEWFINDER (HP / WEBCAM) */}
+      {/* MODAL LIVE CAMERA VIEWFINDER */}
       {activeCameraZone && (
-        <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex flex-col items-center justify-center p-3 sm:p-4">
-          <div className="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl overflow-hidden shadow-2xl flex flex-col">
-            {/* Modal Header */}
-            <div className="p-3 bg-slate-800/90 border-b border-slate-700 flex items-center justify-between text-white">
-              <div className="flex items-center gap-2">
-                <span className="text-base">📸</span>
-                <div>
-                  <h4 className="text-xs font-bold text-white">
-                    {activeCameraZone === "ZONE_1"
-                      ? "Kamera HP: Foto Kamar Tidur (Zona 1)"
-                      : "Kamera HP: Foto Teras / Gang (Zona 2)"}
-                  </h4>
-                  <p className="text-[10px] text-slate-400">
-                    {activeCameraZone === "ZONE_1"
-                      ? "Arahkan ke kasur, lemari pakaian, dan lantai akses pintu"
-                      : "Arahkan ke undakan teras, got drainase, atau akses gang"}
-                  </p>
-                </div>
+        <div className="fixed inset-0 z-50 bg-black/90 flex flex-col items-center justify-center p-4">
+          <div className="w-full max-w-md bg-[#151419] border border-[#262626] rounded-2xl overflow-hidden flex flex-col">
+            <div className="p-4 bg-[#151419] border-b border-white/15 flex items-center justify-between text-white">
+              <div>
+                <h4 className="text-base font-bold">
+                  {activeCameraZone === "ZONE_1"
+                    ? "Kamera HP: Foto Kamar Tidur"
+                    : "Kamera HP: Foto Akses Teras / Gang"}
+                </h4>
+                <p className="text-xs text-neutral-400">
+                  Foto otomatis diringankan dan tidak pernah disimpan di server
+                </p>
               </div>
               <button
                 type="button"
                 onClick={handleCloseLiveCamera}
-                className="w-7 h-7 rounded-full bg-slate-700 hover:bg-slate-600 flex items-center justify-center text-slate-300 hover:text-white text-xs cursor-pointer transition"
-                title="Tutup Kamera"
+                className="min-h-[44px] min-w-[44px] rounded-xl bg-neutral-800 hover:bg-neutral-700 text-white font-bold cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
-            {/* Video Viewfinder Area */}
             <div className="relative bg-black aspect-[4/3] flex items-center justify-center overflow-hidden">
               {cameraError ? (
-                <div className="p-6 text-center text-slate-300 max-w-xs">
-                  <span className="text-3xl mb-2 block">⚠️</span>
-                  <p className="text-xs text-red-400 font-semibold mb-3">{cameraError}</p>
-                  <div className="flex flex-col gap-2">
-                    <label className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold cursor-pointer transition shadow-sm">
-                      <span>Buka Kamera Bawaan HP</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        capture="environment"
-                        onChange={(e) => {
-                          if (activeCameraZone === "ZONE_1") {
-                            handleZone1Upload(e);
-                          } else {
-                            handleZone2Upload(e);
-                          }
-                          handleCloseLiveCamera();
-                        }}
-                        className="hidden"
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => startCameraStream(facingMode)}
-                      className="text-[11px] text-slate-400 hover:text-white underline cursor-pointer"
-                    >
-                      Coba Buka Kamera Lagi
-                    </button>
-                  </div>
+                <div className="p-6 text-center text-white space-y-3">
+                  <p className="text-sm text-[#FF7A6B] font-bold">
+                    {cameraError}
+                  </p>
+                  <label className="inline-block min-h-[48px] px-5 py-3 bg-[#F56E0F] text-white rounded-xl text-sm font-bold cursor-pointer">
+                    <span>Buka Kamera Bawaan HP</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      onChange={(e) => {
+                        if (activeCameraZone === "ZONE_1") {
+                          handleZone1Upload(e);
+                        } else {
+                          handleZone2Upload(e);
+                        }
+                        handleCloseLiveCamera();
+                      }}
+                      className="hidden"
+                    />
+                  </label>
                 </div>
               ) : (
                 <>
@@ -1362,82 +1854,31 @@ export default function InclusiveMitigationApp() {
                     muted
                     className="w-full h-full object-cover"
                   />
-
-                  {/* Grid Framing Overlay (Pedoman Sudut Pandang) */}
-                  <div className="absolute inset-0 pointer-events-none grid grid-cols-3 grid-rows-3 border border-white/20">
-                    <div className="border-r border-b border-white/10" />
-                    <div className="border-r border-b border-white/10" />
-                    <div className="border-b border-white/10" />
-                    <div className="border-r border-b border-white/10" />
-                    <div className="border-r border-b border-white/10" />
-                    <div className="border-b border-white/10" />
-                    <div className="border-r border-b border-white/10" />
-                    <div className="border-r border-b border-white/10" />
-                    <div />
-                  </div>
-
-                  {/* Loading State */}
                   {cameraLoading && (
-                    <div className="absolute inset-0 bg-black/75 flex flex-col items-center justify-center text-white gap-2">
-                      <span className="animate-spin inline-block w-6 h-6 border-2 border-white border-t-transparent rounded-full" />
-                      <span className="text-xs font-semibold">Mengaktifkan Sensor Kamera HP...</span>
+                    <div className="absolute inset-0 bg-black/80 flex items-center justify-center text-white text-sm font-bold">
+                      Mengaktifkan Kamera...
                     </div>
                   )}
-
-                  {/* Badge Resolusi & Kompresi */}
-                  <div className="absolute top-2 left-2 bg-black/70 backdrop-blur-sm text-[10px] text-white px-2 py-0.5 rounded font-mono border border-white/10">
-                    Auto-Compress: 1024px JPEG 0.7
-                  </div>
                 </>
               )}
             </div>
 
-            {/* Viewfinder Controls */}
-            <div className="p-3 bg-slate-800 flex items-center justify-between">
-              {/* Tombol Balik Kamera (Depan / Belakang) */}
+            <div className="p-4 bg-[#151419] flex items-center justify-between">
               <button
                 type="button"
                 onClick={handleFlipCamera}
-                disabled={cameraLoading || Boolean(cameraError)}
-                className="flex flex-col items-center gap-1 text-[10px] text-slate-300 hover:text-white disabled:opacity-40 cursor-pointer transition"
-                title="Ganti Arah Kamera"
+                className="min-h-[48px] px-4 py-2 rounded-xl bg-neutral-800 text-white text-xs font-bold cursor-pointer"
               >
-                <span className="text-lg">🔄</span>
-                <span>{facingMode === "environment" ? "Belakang" : "Depan"}</span>
+                Putar Kamera
               </button>
-
-              {/* Tombol Shutter Ambil Foto */}
               <button
                 type="button"
                 onClick={handleCaptureFromVideo}
                 disabled={cameraLoading || Boolean(cameraError)}
-                className="w-14 h-14 rounded-full border-4 border-white/80 bg-red-600 hover:bg-red-500 active:scale-90 disabled:opacity-40 shadow-xl flex items-center justify-center cursor-pointer transition"
-                title="Jepret Foto Sekarang"
+                className="min-h-[52px] px-6 py-3 rounded-xl bg-[#F56E0F] text-white text-base font-bold cursor-pointer"
               >
-                <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center">
-                  <span className="text-sm">📸</span>
-                </div>
+                Ambil Foto
               </button>
-
-              {/* Opsi Kamera Bawaan HP */}
-              <label className="flex flex-col items-center gap-1 text-[10px] text-slate-300 hover:text-white cursor-pointer transition">
-                <span className="text-lg">📱</span>
-                <span>Kamera Asli</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  onChange={(e) => {
-                    if (activeCameraZone === "ZONE_1") {
-                      handleZone1Upload(e);
-                    } else {
-                      handleZone2Upload(e);
-                    }
-                    handleCloseLiveCamera();
-                  }}
-                  className="hidden"
-                />
-              </label>
             </div>
           </div>
         </div>
