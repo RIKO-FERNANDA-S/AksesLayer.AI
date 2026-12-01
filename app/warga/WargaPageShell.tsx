@@ -1,6 +1,7 @@
 // app/warga/WargaPageShell.tsx
 import React, { Suspense } from "react";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 import {
   DEVICE_COOKIE_NAME,
   DeviceSessionPayload,
@@ -20,6 +21,7 @@ import {
 } from "./WargaHomeClient";
 
 async function WargaSessionContent({ section }: { section: WargaSection }) {
+  await connection();
   const cookieStore = await cookies();
   const token = cookieStore.get(DEVICE_COOKIE_NAME)?.value;
   const session = verifyToken<DeviceSessionPayload>(token);

@@ -1,6 +1,7 @@
 // app/laporan/kelurahan/[token]/page.tsx
 import React, { Suspense } from "react";
 import Link from "next/link";
+import { connection } from "next/server";
 import { householdRepository } from "@/lib/prisma";
 import { AccessibleSuspenseFallback } from "@/components/ui/AccessibleSuspenseFallback";
 import { KelurahanReportClient } from "./KelurahanReportClient";
@@ -11,6 +12,7 @@ async function KelurahanReportContent({
 }: {
   paramsPromise: Promise<{ token: string }>;
 }) {
+  await connection();
   const { token } = await paramsPromise;
   const result = await householdRepository.getKelurahanReportByToken(token);
 

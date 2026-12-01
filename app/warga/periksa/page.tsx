@@ -1,6 +1,7 @@
 // app/warga/periksa/page.tsx
 import React, { Suspense } from "react";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 import {
   DEVICE_COOKIE_NAME,
   DeviceSessionPayload,
@@ -11,6 +12,7 @@ import { PeriksaClient } from "./PeriksaClient";
 import PeriksaLoading from "./loading";
 
 async function PeriksaSessionContent() {
+  await connection();
   const cookieStore = await cookies();
   const token = cookieStore.get(DEVICE_COOKIE_NAME)?.value;
   const session = verifyToken<DeviceSessionPayload>(token);

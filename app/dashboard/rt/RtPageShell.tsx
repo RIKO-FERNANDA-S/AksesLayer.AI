@@ -1,6 +1,7 @@
 // app/dashboard/rt/RtPageShell.tsx
 import React, { Suspense } from "react";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import {
   STAFF_COOKIE_NAME,
@@ -15,6 +16,7 @@ import {
 import { RtDashboardClient, type RtSection } from "./RtDashboardClient";
 
 async function RtDashboardContent({ section }: { section: RtSection }) {
+  await connection();
   const cookieStore = await cookies();
   const token = cookieStore.get(STAFF_COOKIE_NAME)?.value;
   const session = verifyToken<StaffSessionPayload>(token);
