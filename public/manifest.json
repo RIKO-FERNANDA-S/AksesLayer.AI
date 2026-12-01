@@ -1,17 +1,30 @@
 {
-  "name": "SIKAWAL — Sistem Kesiapsiagaan Warga Rentan & Evakuasi Lokal",
+  "name": "SIKAWAL — Siaga & Kawal Warga Rentan",
   "short_name": "SIKAWAL",
   "description": "Sistem Kesiapsiagaan Warga Rentan & Evakuasi Lokal berbasis standar BNPB & PUPR.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#FBFBFB",
-  "theme_color": "#151419",
+  "theme_color": "#4330AB",
   "lang": "id",
   "icons": [
     {
-      "src": "/favicon.ico",
-      "sizes": "64x64 32x32 24x24 16x16",
-      "type": "image/x-icon"
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

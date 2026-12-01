@@ -5,6 +5,7 @@ import "./globals.css";
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  themeColor: "#4330AB",
 };
 
 const poppins = Poppins({
@@ -27,6 +28,18 @@ export const metadata: Metadata = {
   description:
     "Sistem Kesiapsiagaan Warga Rentan & Evakuasi Lokal. Foto kamar dan pintu rumah, dapatkan panduan sederhana, dan terhubung dengan relawan RT saat darurat.",
   manifest: "/manifest.json",
+  icons: {
+    icon: [
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/icons/icon-192.png", sizes: "180x180", type: "image/png" }],
+  },
+  appleWebApp: {
+    capable: true,
+    title: "SIKAWAL",
+    statusBarStyle: "default",
+  },
 };
 
 export default function RootLayout({

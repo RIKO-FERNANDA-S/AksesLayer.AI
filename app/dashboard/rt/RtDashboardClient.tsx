@@ -7,7 +7,14 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { StaffSessionPayload } from "@/lib/auth-security";
 import type { SanitizedRtHouseholdItem } from "@/lib/prisma";
-import { SikawalLogo } from "@/components/ui/SikawalLogo";
+import {
+  DashboardLayout,
+  type DashboardNavItem,
+} from "@/components/dashboard/DashboardLayout";
+import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
+import { StatCard } from "@/components/dashboard/StatCard";
+import { DashboardWidget } from "@/components/dashboard/DashboardWidget";
+import { MaterialIcon } from "@/components/dashboard/MaterialIcon";
 
 const RtInteractiveMap = dynamic(
   () => import("@/components/rt/RtInteractiveMap"),
@@ -26,11 +33,7 @@ const RtInteractiveMap = dynamic(
   }
 );
 
-type MapQuickFilter =
-  | "ALL"
-  | "HIGH"
-  | "MOBILITY_GEAR"
-  | "NEEDS_CALIBRATION";
+type MapQuickFilter = "ALL" | "HIGH" | "MOBILITY_GEAR" | "NEEDS_CALIBRATION";
 
 interface PendingPinMove {
   id: string;
@@ -43,29 +46,6 @@ interface PendingPinMove {
 interface RtDashboardClientProps {
   official: StaffSessionPayload;
   initialHouseholds: SanitizedRtHouseholdItem[];
-}
-
-function MaterialIcon({
-  name,
-  className = "",
-}: {
-  name: string;
-  className?: string;
-}) {
-  return (
-    <span
-      aria-hidden="true"
-      className={`inline-block align-middle leading-none select-none ${className}`}
-      style={{
-        fontFamily: '"Material Symbols Outlined"',
-        fontWeight: 400,
-        fontStyle: "normal",
-        fontFeatureSettings: '"liga"',
-      }}
-    >
-      {name}
-    </span>
-  );
 }
 
 function getRiskBadgeConfig(riskLevel: "Tinggi" | "Sedang" | "Aman") {
@@ -91,7 +71,6 @@ function getRiskBadgeConfig(riskLevel: "Tinggi" | "Sedang" | "Aman") {
 }
 
 function isEstimatedCoordinate(item: SanitizedRtHouseholdItem): boolean {
-  // Titik fallback deterministik biasanya berada sangat dekat pusat RT atau belum pernah dikalibrasi manual
   const nearFallbackCenter =
     Math.abs(item.latitude - -7.3135) < 0.00055 &&
     Math.abs(item.longitude - 112.7285) < 0.00055;
@@ -103,23 +82,22 @@ export function RtDashboardClient({
   initialHouseholds,
 }: RtDashboardClientProps) {
   const router = useRouter();
-  const mapSectionRef = useRef<HTMLElement | null>(null);
+  const mapSectionRef = useRef<HTMLDivElement | null>(null);
 
   const [households, setHouseholds] =
     useState<SanitizedRtHouseholdItem[]>(initialHouseholds);
   const [quickFilter, setQuickFilter] = useState<MapQuickFilter>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
+  const [activeNav, setActiveNav] = useState("ringkasan-rt");
   const [selectedHouseholdId, setSelectedHouseholdId] = useState<string | null>(
     initialHouseholds[0]?.id || null
   );
   const [focusNonce, setFocusNonce] = useState(0);
 
-  // Daftar ID rumah yang masih berstatus Perkiraan RT (bisa dikalibrasi dengan geser pin)
   const [calibratedIds, setCalibratedIds] = useState<Set<string>>(new Set());
   const [pendingMove, setPendingMove] = useState<PendingPinMove | null>(null);
   const [savingPin, setSavingPin] = useState(false);
 
-  // WhatsApp Kelurahan & feedback status
   const [generatingWaLink, setGeneratingWaLink] = useState(false);
   const [generatedReportUrl, setGeneratedReportUrl] = useState<string | null>(
     null
@@ -138,15 +116,27 @@ export function RtDashboardClient({
   }, [households, calibratedIds]);
 
   const stats = useMemo(() => {
+    const total = households.length;
+    const tinggi = households.filter((h) => h.riskLevel === "Tinggi").length;
+    const sedang = households.filter((h) => h.riskLevel === "Sedang").length;
+    const aman = households.filter((h) => h.riskLevel === "Aman").length;
+    const butuhKursiRoda = households.filter((h) =>
+      /kursi roda|ramp/i.test(`${h.publicLogisticsLabel} ${h.vulnerabilityType}`)
+    ).length;
+    const butuhTandu = households.filter((h) =>
+      /tandu|bedridden/i.test(`${h.publicLogisticsLabel} ${h.vulnerabilityType}`)
+    ).length;
     return {
-      total: households.length,
-      tinggi: households.filter((h) => h.riskLevel === "Tinggi").length,
-      sedang: households.filter((h) => h.riskLevel === "Sedang").length,
-      aman: households.filter((h) => h.riskLevel === "Aman").length,
+      total,
+      tinggi,
+      sedang,
+      aman,
+      butuhKursiRoda,
+      butuhTandu,
+      perluKalibrasi: estimatedIds.size,
     };
-  }, [households]);
+  }, [households, estimatedIds]);
 
-  // Selalu terurut dari skor bahaya tertinggi -> terendah
   const filteredHouseholds = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return [...households]
@@ -235,12 +225,10 @@ export function RtDashboardClient({
   const handleFocusOnMap = (householdId: string) => {
     setSelectedHouseholdId(householdId);
     setFocusNonce((n) => n + 1);
-    if (typeof window !== "undefined" && window.innerWidth < 1024) {
-      mapSectionRef.current?.scrollIntoView({
-        behavior: "smooth",
-        block: "start",
-      });
-    }
+    mapSectionRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
   };
 
   const handleSendKelurahanWhatsApp = async () => {
@@ -270,49 +258,72 @@ export function RtDashboardClient({
     }
   };
 
-  return (
-    <div
-      className="min-h-screen text-[#1C1A27] text-[17px] leading-[1.55] pb-16"
-      style={{
-        fontFamily: 'var(--font-atkinson), system-ui, sans-serif',
-        background: "linear-gradient(#ECE8FF 0%, #FBFBFB 240px, #FBFBFB 100%)",
-      }}
-    >
-      {/* 1. Header Wilayah & Aksi Cepat */}
-      <header className="sticky top-0 z-40 bg-[#FBFBFB] border-b border-[#E4E2F2]">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <Link
-              href="/"
-              className="inline-flex items-center shrink-0 rounded-xl focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px]"
-            >
-              <span className="sm:hidden">
-                <SikawalLogo variant="compact" />
-              </span>
-              <span className="hidden sm:inline-flex">
-                <SikawalLogo variant="horizontal" showSubtitle={false} />
-              </span>
-            </Link>
-            <span
-              className="hidden sm:block h-7 w-px bg-[#E4E2F2]"
-              aria-hidden="true"
-            />
-            <div className="min-w-0">
-              <p className="text-[16px] sm:text-[18px] font-bold text-[#1C1A27] truncate leading-tight">
-                {official.name}
-              </p>
-              <span className="inline-block font-mono text-[13px] font-bold text-[#4330AB]">
-                {official.areaCode} &bull; Dasbor Pengurus RT
-              </span>
-            </div>
-          </div>
+  const scrollTo = (id: string) => {
+    setActiveNav(id);
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+  };
 
-          <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end">
+  const navItems: DashboardNavItem[] = [
+    {
+      id: "ringkasan-rt",
+      label: "Ringkasan RT",
+      icon: "dashboard",
+      active: activeNav === "ringkasan-rt",
+      onClick: () => scrollTo("ringkasan-rt"),
+    },
+    {
+      id: "peta-rt",
+      label: "Peta Marking Jalan",
+      icon: "map",
+      active: activeNav === "peta-rt",
+      onClick: () => scrollTo("peta-rt"),
+    },
+    {
+      id: "daftar-prioritas",
+      label: "Daftar Prioritas",
+      icon: "format_list_numbered",
+      active: activeNav === "daftar-prioritas",
+      onClick: () => scrollTo("daftar-prioritas"),
+    },
+    {
+      id: "kirim-kelurahan",
+      label: "Laporan Kelurahan",
+      icon: "send",
+      onClick: handleSendKelurahanWhatsApp,
+    },
+  ];
+
+  const totalDenominator = Math.max(stats.total, 1);
+
+  return (
+    <DashboardLayout
+      navItems={navItems}
+      userName={official.name}
+      userRoleLabel={`Pengurus RT • ${official.areaCode}`}
+      userInitials="RT"
+      searchPlaceholder="Cari alamat jalan/gang atau Kode Rumah..."
+      searchValue={searchQuery}
+      onSearchChange={setSearchQuery}
+      onLogout={handleLogout}
+      loggingOut={loggingOut}
+      statusPill={
+        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#ECF7EE] border border-[#B7E0C0] text-[#166534] text-[14px] font-bold">
+          <MaterialIcon name="verified_user" className="text-[18px]" />
+          Privasi Warga Aktif
+        </span>
+      }
+    >
+      {/* 1. Header Konten Utama */}
+      <div id="ringkasan-rt">
+        <DashboardHeader
+          title={`Dashboard Wilayah ${official.areaCode}`}
+          description={`${official.name} — Peta kesiapsiagaan gang dan antrean evakuasi warga rentan.`}
+          action={
             <button
               type="button"
               onClick={handleSendKelurahanWhatsApp}
               disabled={generatingWaLink}
-              className="flex-1 sm:flex-none min-h-[48px] px-5 rounded-full bg-[#166534] hover:bg-[#14532d] disabled:opacity-60 text-white font-bold text-[15px] sm:text-[16px] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px]"
+              className="min-h-[48px] px-5 rounded-full bg-[#166534] hover:bg-[#14532d] disabled:opacity-60 text-white font-bold text-[15px] sm:text-[16px] inline-flex items-center gap-2 transition-colors cursor-pointer"
             >
               <MaterialIcon name="send" className="text-[20px]" />
               <span>
@@ -321,145 +332,99 @@ export function RtDashboardClient({
                   : "Kirim Laporan Kelurahan (WhatsApp)"}
               </span>
             </button>
+          }
+        />
+      </div>
 
-            <button
-              type="button"
-              onClick={handleLogout}
-              disabled={loggingOut}
-              className="min-h-[48px] px-4 rounded-full border border-[#E4E2F2] bg-white hover:border-[#DC2626] hover:text-[#DC2626] text-[#474553] font-bold text-[15px] transition-colors cursor-pointer shrink-0 focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px]"
-            >
-              {loggingOut ? "Keluar..." : "Keluar"}
-            </button>
+      {/* Notifikasi Tautan Laporan Kelurahan 7 Hari */}
+      {generatedReportUrl && (
+        <div
+          role="status"
+          className="p-4 sm:p-5 rounded-[20px] border-2 border-[#166534] bg-[#ECF7EE] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        >
+          <div className="min-w-0">
+            <strong className="block text-[16px] font-bold text-[#166534]">
+              Tautan Laporan Kelurahan (Berlaku 7 Hari) Siap Dikirim!
+            </strong>
+            <p className="text-[14px] text-[#1C1A27] break-all mt-0.5">
+              {generatedReportUrl}
+            </p>
           </div>
+          <Link
+            href={generatedReportUrl}
+            target="_blank"
+            className="min-h-[44px] px-5 rounded-full bg-[#4330AB] hover:bg-[#312C68] text-white font-bold text-[14px] inline-flex items-center justify-center gap-1.5 shrink-0"
+          >
+            <span>Buka Laporan</span>
+            <MaterialIcon name="open_in_new" className="text-[18px]" />
+          </Link>
         </div>
-      </header>
+      )}
 
-      <main className="max-w-[1280px] mx-auto px-4 sm:px-6 pt-6 space-y-6">
-        {/* Banner Tautan Laporan Kelurahan 7 Hari */}
-        {generatedReportUrl && (
-          <div
-            role="status"
-            className="p-4 sm:p-5 rounded-[20px] border-2 border-[#166534] bg-[#ECF7EE] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-          >
-            <div className="min-w-0">
-              <strong className="block text-[17px] font-bold text-[#166534]">
-                Tautan Laporan Kelurahan (Berlaku 7 Hari) Siap Dikirim!
-              </strong>
-              <p className="text-[15px] text-[#1C1A27] break-all mt-0.5">
-                {generatedReportUrl}
-              </p>
-            </div>
-            <Link
-              href={generatedReportUrl}
-              target="_blank"
-              className="min-h-[48px] px-5 rounded-full bg-[#4330AB] hover:bg-[#312C68] text-white font-bold text-[15px] inline-flex items-center justify-center gap-2 shrink-0"
-            >
-              <span>Buka Laporan</span>
-              <MaterialIcon name="open_in_new" className="text-[18px]" />
-            </Link>
-          </div>
-        )}
+      {statusNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="p-4 rounded-[16px] bg-white border border-[#4330AB] text-[#1C1A27] text-[15px] font-bold flex items-center gap-2.5"
+        >
+          <MaterialIcon
+            name="check_circle"
+            className="text-[22px] text-[#166534] shrink-0"
+          />
+          <span>{statusNotice}</span>
+        </div>
+      )}
 
-        {statusNotice && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="p-4 rounded-[16px] bg-white border border-[#4330AB] text-[#1C1A27] text-[16px] font-bold flex items-center gap-2.5"
-          >
-            <MaterialIcon
-              name="check_circle"
-              className="text-[22px] text-[#166534] shrink-0"
-            />
-            <span>{statusNotice}</span>
-          </div>
-        )}
+      {/* 2. 4 Kartu Statistik Horizontal */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <StatCard
+          label="Total Rumah Terdata"
+          value={stats.total}
+          unit="rumah"
+          hint={official.areaCode}
+          icon="home"
+          tone="primary"
+        />
+        <StatCard
+          label="Prioritas Tinggi"
+          value={stats.tinggi}
+          unit="rumah"
+          hint="Butuh penanganan segera"
+          icon="warning"
+          tone="danger"
+        />
+        <StatCard
+          label="Waspada"
+          value={stats.sedang}
+          unit="rumah"
+          hint="Risiko sedang"
+          icon="info"
+          tone="warning"
+        />
+        <StatCard
+          label="Sudah Dirapikan"
+          value={stats.aman}
+          unit="rumah"
+          hint="Skor risiko rendah"
+          icon="check_circle"
+          tone="safe"
+        />
+      </div>
 
-        {/* 2. 4 Kartu Ringkasan KPI RT (2x2 di HP / 4 Kolom di Desktop) */}
-        <section aria-label="Ringkasan Kesiapsiagaan RT">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
-            <div className="bg-white rounded-[20px] border border-[#E4E2F2] p-4 sm:p-5">
-              <div className="flex items-center justify-between gap-2 text-[#474553]">
-                <span className="text-[14px] sm:text-[15px] font-bold">
-                  Total Rumah Terdata
-                </span>
-                <MaterialIcon name="home" className="text-[22px] text-[#4330AB]" />
-              </div>
-              <p className="text-[34px] sm:text-[40px] font-extrabold text-[#4330AB] leading-tight mt-1 tabular-nums">
-                {stats.total}
-              </p>
-            </div>
-
-            <div className="bg-white rounded-[20px] border border-[#E4E2F2] p-4 sm:p-5">
-              <div className="flex items-center justify-between gap-2 text-[#991B1B]">
-                <span className="text-[14px] sm:text-[15px] font-bold">
-                  Prioritas Tinggi
-                </span>
-                <MaterialIcon
-                  name="warning"
-                  className="text-[22px] text-[#DC2626]"
-                />
-              </div>
-              <p className="text-[34px] sm:text-[40px] font-extrabold text-[#DC2626] leading-tight mt-1 tabular-nums">
-                {stats.tinggi}
-              </p>
-            </div>
-
-            <div className="bg-white rounded-[20px] border border-[#E4E2F2] p-4 sm:p-5">
-              <div className="flex items-center justify-between gap-2 text-[#92400E]">
-                <span className="text-[14px] sm:text-[15px] font-bold">
-                  Waspada
-                </span>
-                <MaterialIcon
-                  name="info"
-                  className="text-[22px] text-[#D97706]"
-                />
-              </div>
-              <p className="text-[34px] sm:text-[40px] font-extrabold text-[#B45309] leading-tight mt-1 tabular-nums">
-                {stats.sedang}
-              </p>
-            </div>
-
-            <div className="bg-white rounded-[20px] border border-[#E4E2F2] p-4 sm:p-5">
-              <div className="flex items-center justify-between gap-2 text-[#166534]">
-                <span className="text-[14px] sm:text-[15px] font-bold">
-                  Sudah Dirapikan
-                </span>
-                <MaterialIcon
-                  name="check_circle"
-                  className="text-[22px] text-[#166534]"
-                />
-              </div>
-              <p className="text-[34px] sm:text-[40px] font-extrabold text-[#166534] leading-tight mt-1 tabular-nums">
-                {stats.aman}
-              </p>
-            </div>
-          </div>
-        </section>
-
-        {/* Grid Responsif: 1 Kolom di HP (Peta atas -> Daftar bawah tanpa nested scroll), 2 Kolom di Desktop */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* 3. Peta Interaktif Marking Alamat Jalan (Leaflet + OSM) */}
-          <section
-            ref={mapSectionRef}
-            aria-labelledby="peta-rt-heading"
-            className="lg:col-span-7 lg:sticky lg:top-[92px] bg-white rounded-[24px] border border-[#E4E2F2] p-4 sm:p-6 shadow-[0_16px_36px_rgba(60,40,160,0.06)] space-y-4"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h1
-                  id="peta-rt-heading"
-                  className="text-[20px] sm:text-[22px] font-bold text-[#1C1A27]"
-                >
-                  Peta Marking Alamat Jalan RT
-                </h1>
-                <p className="text-[15px] text-[#474553]">
-                  Ketuk pin untuk melihat logistik, atau geser pin ke lokasi
-                  gang yang paling tepat.
-                </p>
-              </div>
-            </div>
-
-            {/* Bar Filter Cepat Pill */}
+      {/* 3. Area Widget Tengah (Grid 12 Kolom: Peta Besar + Aksi Cepat Logistik) */}
+      <div
+        id="peta-rt"
+        ref={mapSectionRef}
+        className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start"
+      >
+        <DashboardWidget
+          title="Peta Interaktif Marking Alamat Jalan"
+          subtitle="Ketuk pin untuk melihat kebutuhan logistik, atau geser pin ke lokasi fisik rumah yang tepat."
+          icon="map"
+          className="xl:col-span-8"
+        >
+          <div className="space-y-4">
+            {/* Bar Filter Cepat */}
             <div
               role="group"
               aria-label="Filter cepat peta RT"
@@ -480,7 +445,7 @@ export function RtDashboardClient({
                     type="button"
                     aria-pressed={active}
                     onClick={() => setQuickFilter(tab.id)}
-                    className={`min-h-[44px] px-4 rounded-full font-bold text-[14px] sm:text-[15px] border transition-colors cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px] ${
+                    className={`min-h-[44px] px-4 rounded-full font-bold text-[14px] border transition-colors cursor-pointer ${
                       active
                         ? "bg-[#4330AB] text-white border-[#4330AB]"
                         : "bg-[#FBFBFB] text-[#1C1A27] border-[#E4E2F2] hover:border-[#4330AB]"
@@ -492,15 +457,15 @@ export function RtDashboardClient({
               })}
             </div>
 
-            {/* Konfirmasi Geser Pin ("Simpan Titik Rumah") */}
+            {/* Konfirmasi Geser Pin */}
             {pendingMove && (
               <div
                 role="region"
                 aria-label="Konfirmasi titik rumah baru"
-                className="p-4 rounded-[18px] bg-[#F1EEFF] border-2 border-[#4330AB] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                className="p-4 rounded-[16px] bg-[#F1EEFF] border-2 border-[#4330AB] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
                 <div className="min-w-0">
-                  <p className="font-bold text-[16px] text-[#1C1A27]">
+                  <p className="font-bold text-[15px] text-[#1C1A27]">
                     Titik baru untuk {pendingMove.familyCode}
                   </p>
                   <p className="text-[14px] text-[#474553] truncate">
@@ -512,7 +477,7 @@ export function RtDashboardClient({
                   <button
                     type="button"
                     onClick={() => setPendingMove(null)}
-                    className="h-12 px-4 rounded-full border border-[#4330AB] bg-white text-[#4330AB] font-bold text-[15px] cursor-pointer"
+                    className="h-11 px-4 rounded-full border border-[#4330AB] bg-white text-[#4330AB] font-bold text-[14px] cursor-pointer"
                   >
                     Batal
                   </button>
@@ -520,7 +485,7 @@ export function RtDashboardClient({
                     type="button"
                     disabled={savingPin}
                     onClick={handleConfirmSavePin}
-                    className="h-12 px-5 rounded-full bg-[#A21CAD] hover:bg-[#7E008A] text-white font-bold text-[15px] cursor-pointer"
+                    className="h-11 px-5 rounded-full bg-[#A21CAD] hover:bg-[#7E008A] text-white font-bold text-[14px] cursor-pointer"
                   >
                     {savingPin ? "Menyimpan..." : "Simpan Titik Rumah"}
                   </button>
@@ -528,7 +493,6 @@ export function RtDashboardClient({
               </div>
             )}
 
-            {/* Leaflet Map (Client-Side Only) */}
             <RtInteractiveMap
               households={filteredHouseholds}
               selectedHouseholdId={selectedHouseholdId}
@@ -547,7 +511,6 @@ export function RtDashboardClient({
               onPinDragged={handlePinDragged}
             />
 
-            {/* Legenda Ringkas Peta */}
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[14px] text-[#474553] font-semibold">
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-3.5 h-3.5 rounded-full bg-[#DC2626]" />
@@ -568,138 +531,201 @@ export function RtDashboardClient({
                 Perkiraan RT
               </span>
             </div>
-          </section>
+          </div>
+        </DashboardWidget>
 
-          {/* 4. Daftar Prioritas Evakuasi (Sinkron 2 Arah dengan Peta, Tanpa Nested Scroll) */}
-          <section
-            aria-labelledby="daftar-prioritas-heading"
-            className="lg:col-span-5 space-y-4"
-          >
-            {/* Banner Privasi */}
-            <div className="p-3.5 rounded-[16px] bg-[#ECF7EE] border border-[#B7E0C0] text-[#166534] text-[14px] sm:text-[15px] font-bold flex items-start gap-2.5">
+        {/* Widget Kanan Tengah: Ringkasan Kebutuhan Alat & Aksi Cepat RT */}
+        <DashboardWidget
+          title="Ringkasan Logistik RT"
+          subtitle="Kebutuhan peralatan lapangan berdasarkan data rumah terverifikasi."
+          icon="medical_services"
+          className="xl:col-span-4"
+        >
+          <div className="space-y-3">
+            <div className="p-3.5 rounded-[14px] bg-[#FBFBFB] border border-[#E4E2F2] flex items-center justify-between gap-2">
+              <span className="text-[15px] font-bold text-[#1C1A27]">
+                Kursi Roda / Papan Ramp
+              </span>
+              <span className="px-3 py-1 rounded-full bg-[#F1EEFF] text-[#4330AB] font-bold text-[14px] tabular-nums">
+                {stats.butuhKursiRoda} rumah
+              </span>
+            </div>
+
+            <div className="p-3.5 rounded-[14px] bg-[#FBFBFB] border border-[#E4E2F2] flex items-center justify-between gap-2">
+              <span className="text-[15px] font-bold text-[#1C1A27]">
+                Tandu Evakuasi
+              </span>
+              <span className="px-3 py-1 rounded-full bg-[#FEE2E2] text-[#991B1B] font-bold text-[14px] tabular-nums">
+                {stats.butuhTandu} rumah
+              </span>
+            </div>
+
+            <div className="p-3.5 rounded-[14px] bg-[#FBFBFB] border border-[#E4E2F2] flex items-center justify-between gap-2">
+              <span className="text-[15px] font-bold text-[#1C1A27]">
+                Pin Perlu Kalibrasi
+              </span>
+              <span className="px-3 py-1 rounded-full bg-[#FEF3C7] text-[#92400E] font-bold text-[14px] tabular-nums">
+                {stats.perluKalibrasi} titik
+              </span>
+            </div>
+
+            <div className="pt-2 space-y-2">
+              <button
+                type="button"
+                onClick={() => setQuickFilter("NEEDS_CALIBRATION")}
+                className="w-full min-h-[48px] px-4 rounded-full border-2 border-[#4330AB] bg-white hover:bg-[#F1EEFF] text-[#4330AB] font-bold text-[15px] inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <MaterialIcon name="my_location" className="text-[20px]" />
+                <span>Tampilkan Pin Perkiraan RT</span>
+              </button>
+            </div>
+
+            <div className="p-3.5 rounded-[14px] bg-[#ECF7EE] border border-[#B7E0C0] text-[#166534] text-[14px] font-bold flex items-start gap-2">
               <MaterialIcon
                 name="verified_user"
-                className="text-[20px] shrink-0 mt-0.5"
+                className="text-[18px] shrink-0 mt-0.5"
               />
               <span>
                 Demi privasi warga, hanya alamat jalan dan kebutuhan logistik
                 evakuasi yang ditampilkan.
               </span>
             </div>
+          </div>
+        </DashboardWidget>
+      </div>
 
-            {/* Header & Pencarian Singkat */}
-            <div className="bg-white rounded-[24px] border border-[#E4E2F2] p-4 sm:p-5 space-y-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <h2
-                  id="daftar-prioritas-heading"
-                  className="text-[20px] font-bold text-[#1C1A27]"
-                >
-                  Daftar Prioritas Evakuasi
-                </h2>
-                <span className="px-3 py-1 rounded-full bg-[#F1EEFF] text-[#4330AB] text-[14px] font-bold">
-                  {filteredHouseholds.length} rumah
-                </span>
-              </div>
-
-              <div className="relative">
-                <label htmlFor="rt-search-input" className="sr-only">
-                  Cari berdasarkan nama jalan, gang, atau Kode Rumah
-                </label>
-                <MaterialIcon
-                  name="search"
-                  className="text-[22px] text-[#474553] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                />
-                <input
-                  id="rt-search-input"
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari nama jalan/gang atau Kode Rumah..."
-                  className="w-full h-12 pl-11 pr-4 rounded-full border border-[#C9C4D5] bg-[#FBFBFB] text-[16px] text-[#1C1A27] placeholder:text-[#6A6778] focus:bg-white focus:border-[#4330AB] focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px]"
-                />
-              </div>
+      {/* 4. Area Bawah Dashboard: Daftar Prioritas Evakuasi + Distribusi Kesiapsiagaan */}
+      <div
+        id="daftar-prioritas"
+        className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start"
+      >
+        <DashboardWidget
+          title="Daftar Prioritas Evakuasi"
+          subtitle="Diurutkan otomatis dari skor bahaya tertinggi. Sinkron dua arah dengan peta."
+          icon="format_list_numbered"
+          headerAction={
+            <span className="px-3 py-1 rounded-full bg-[#F1EEFF] text-[#4330AB] text-[14px] font-bold">
+              {filteredHouseholds.length} rumah
+            </span>
+          }
+          className="xl:col-span-8"
+        >
+          {filteredHouseholds.length === 0 ? (
+            <div className="rounded-[16px] border border-dashed border-[#C9C4D5] bg-[#FBFBFB] p-6 text-center text-[#474553]">
+              Tidak ada rumah yang cocok dengan filter atau pencarian saat ini.
             </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredHouseholds.map((item) => {
+                const badge = getRiskBadgeConfig(item.riskLevel);
+                const isSelected = selectedHouseholdId === item.id;
+                const isEstimated = estimatedIds.has(item.id);
 
-            {/* Daftar Kartu Rumah (Urutan Skor Tertinggi di Atas) */}
-            {filteredHouseholds.length === 0 ? (
-              <div className="bg-white rounded-[20px] border border-[#E4E2F2] p-6 text-center text-[#474553]">
-                Tidak ada rumah yang cocok dengan filter atau pencarian ini.
-              </div>
-            ) : (
-              <div className="space-y-3.5">
-                {filteredHouseholds.map((item) => {
-                  const badge = getRiskBadgeConfig(item.riskLevel);
-                  const isSelected = selectedHouseholdId === item.id;
-                  const isEstimated = estimatedIds.has(item.id);
-
-                  return (
-                    <article
-                      key={item.id}
-                      className={`bg-white rounded-[20px] border-2 p-4 sm:p-5 space-y-3 transition-colors ${
-                        isSelected
-                          ? "border-[#4330AB] bg-[#F1EEFF]/35"
-                          : "border-[#E4E2F2]"
-                      }`}
-                    >
-                      {/* Baris Atas: Badge Status Risiko (Warna + Ikon + Skor) & Kode Rumah */}
-                      <div className="flex flex-wrap items-center justify-between gap-2">
+                return (
+                  <article
+                    key={item.id}
+                    className={`rounded-[16px] border-2 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors ${
+                      isSelected
+                        ? "border-[#4330AB] bg-[#F1EEFF]/35"
+                        : "border-[#E4E2F2] bg-[#FBFBFB]"
+                    }`}
+                  >
+                    <div className="space-y-1.5 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span
-                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[14px] font-bold ${badge.badgeClass}`}
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[13px] font-bold ${badge.badgeClass}`}
                         >
                           <MaterialIcon
                             name={badge.icon}
-                            className="text-[18px]"
+                            className="text-[16px]"
                           />
                           <span>
                             {badge.label} &bull; {item.latestScore}
                           </span>
                         </span>
-
-                        <div className="flex items-center gap-1.5">
-                          {isEstimated && (
-                            <span className="px-2.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] border border-[#D97706] text-[12px] font-bold">
-                              Perkiraan RT
-                            </span>
-                          )}
-                          <span className="font-mono text-[14px] font-bold text-[#4330AB] bg-[#F1EEFF] px-2.5 py-0.5 rounded-full">
-                            {item.familyCode}
+                        <span className="font-mono text-[13px] font-bold text-[#4330AB] bg-[#F1EEFF] px-2.5 py-0.5 rounded-full">
+                          {item.familyCode}
+                        </span>
+                        {isEstimated && (
+                          <span className="px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] border border-[#D97706] text-[12px] font-bold">
+                            Perkiraan RT
                           </span>
-                        </div>
+                        )}
                       </div>
 
-                      {/* Alamat Jalan / Gang (Paling Menonjol) */}
-                      <div>
-                        <h3 className="text-[19px] font-bold text-[#1C1A27] leading-snug">
-                          {item.streetAddress}
-                        </h3>
-                      </div>
+                      <h3 className="text-[18px] font-bold text-[#1C1A27]">
+                        {item.streetAddress}
+                      </h3>
 
-                      {/* Instruksi Logistik Publik */}
-                      <div className="p-3 rounded-[14px] bg-[#FBFBFB] border border-[#E4E2F2] text-[15px] font-bold text-[#1C1A27] flex items-start gap-2">
+                      <p className="text-[14px] font-semibold text-[#474553] flex items-center gap-1.5">
                         <MaterialIcon
                           name="medical_services"
-                          className="text-[20px] text-[#4330AB] shrink-0 mt-0.5"
+                          className="text-[17px] text-[#4330AB] shrink-0"
                         />
                         <span>{item.publicLogisticsLabel}</span>
-                      </div>
+                      </p>
+                    </div>
 
-                      {/* Tombol Lihat di Peta (Fly-to + Buka Popup) */}
-                      <button
-                        type="button"
-                        onClick={() => handleFocusOnMap(item.id)}
-                        className="w-full h-12 px-4 rounded-full border-2 border-[#4330AB] bg-white hover:bg-[#4330AB] text-[#4330AB] hover:text-white font-bold text-[16px] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px]"
-                      >
-                        <MaterialIcon name="location_on" className="text-[20px]" />
-                        <span>Lihat di Peta</span>
-                      </button>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-        </div>
-      </main>
-    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleFocusOnMap(item.id)}
+                      className="min-h-[44px] px-4 rounded-full border-2 border-[#4330AB] bg-white hover:bg-[#4330AB] text-[#4330AB] hover:text-white font-bold text-[14px] inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors cursor-pointer"
+                    >
+                      <MaterialIcon name="location_on" className="text-[18px]" />
+                      <span>Lihat di Peta</span>
+                    </button>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </DashboardWidget>
+
+        <DashboardWidget
+          title="Komposisi Kesiapsiagaan RT"
+          subtitle="Proporsi tingkat risiko rumah rentan di wilayah aktif."
+          icon="analytics"
+          className="xl:col-span-4"
+        >
+          <div className="space-y-4">
+            {[
+              {
+                label: "Prioritas Tinggi (Merah)",
+                count: stats.tinggi,
+                bar: "bg-[#DC2626]",
+              },
+              {
+                label: "Waspada (Oranye)",
+                count: stats.sedang,
+                bar: "bg-[#D97706]",
+              },
+              {
+                label: "Sudah Dirapikan (Hijau)",
+                count: stats.aman,
+                bar: "bg-[#166534]",
+              },
+            ].map((row) => {
+              const pct = Math.round((row.count / totalDenominator) * 100);
+              return (
+                <div key={row.label} className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[14px] font-bold">
+                    <span className="text-[#1C1A27]">{row.label}</span>
+                    <span className="text-[#474553] tabular-nums">
+                      {row.count} ({pct}%)
+                    </span>
+                  </div>
+                  <div className="h-3 rounded-full bg-[#EBE5F8] overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${row.bar}`}
+                      style={{ width: `${Math.max(pct, row.count > 0 ? 8 : 0)}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </DashboardWidget>
+      </div>
+    </DashboardLayout>
   );
 }
