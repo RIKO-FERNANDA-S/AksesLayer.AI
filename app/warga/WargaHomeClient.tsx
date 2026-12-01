@@ -2,6 +2,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { HAZARD_CATALOG, getHazardByCode } from "@/lib/hazard-catalog";
 import {
@@ -16,6 +17,7 @@ import {
   type ActivityItem,
 } from "@/components/dashboard/ActivityList";
 import { MaterialIcon } from "@/components/dashboard/MaterialIcon";
+import { DashboardContentSkeleton } from "@/components/ui/PageSkeletons";
 
 const LOCAL_STORAGE_CACHE_KEY = "kawal_ai_household_offline_cache_v2";
 const RESOLVED_STEPS_STORAGE_PREFIX = "sikawal_resolved_steps_";
@@ -61,7 +63,15 @@ type HitlItem = {
   checked: boolean;
 };
 
+export type WargaSection =
+  | "overview"
+  | "cek-foto"
+  | "panduan"
+  | "catatan"
+  | "riwayat";
+
 type WargaHomeClientProps = {
+  section?: WargaSection;
   initialHousehold: WargaHousehold | null;
   initialNotes: WargaCaptureNote[];
   initialAdvisory: WargaAdvisory | null;
@@ -171,6 +181,7 @@ async function compressImageToDataUrl(file: File): Promise<string> {
 }
 
 export function WargaHomeClient({
+  section = "overview",
   initialHousehold,
   initialNotes,
   initialAdvisory,
@@ -186,7 +197,6 @@ export function WargaHomeClient({
   );
   const [familyDisplayName, setFamilyDisplayName] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState("");
-  const [activeNav, setActiveNav] = useState("ringkasan");
 
   const [isOnline, setIsOnline] = useState(true);
   const [bootLoading, setBootLoading] = useState(!initialHousehold);
@@ -746,48 +756,71 @@ export function WargaHomeClient({
     .map((w) => w[0]?.toUpperCase())
     .join("");
 
-  const scrollToSection = (id: string) => {
-    setActiveNav(id);
-    document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
-  };
-
   const navItems: DashboardNavItem[] = [
     {
-      id: "ringkasan",
+      id: "overview",
       label: "Ringkasan Rumah",
       icon: "dashboard",
-      active: activeNav === "ringkasan",
-      onClick: () => scrollToSection("ringkasan"),
+      href: "/warga",
+      active: section === "overview",
     },
     {
       id: "cek-foto",
-      label: "Cek Foto AI",
+      label: "Periksa Rumah",
       icon: "photo_camera",
-      active: activeNav === "cek-foto",
-      onClick: () => scrollToSection("cek-foto"),
+      href: "/warga/periksa",
+      active: section === "cek-foto",
     },
     {
-      id: "panduan-aman",
+      id: "panduan",
       label: "Panduan 3 Langkah",
       icon: "checklist",
-      active: activeNav === "panduan-aman",
-      onClick: () => scrollToSection("panduan-aman"),
+      href: "/warga/panduan",
+      active: section === "panduan",
     },
     {
-      id: "catatan-keluarga",
+      id: "catatan",
       label: "Catatan Keluarga",
       icon: "lock",
-      active: activeNav === "catatan-keluarga",
-      onClick: () => scrollToSection("catatan-keluarga"),
+      href: "/warga/catatan",
+      active: section === "catatan",
     },
     {
-      id: "riwayat-kode",
+      id: "riwayat",
       label: "Riwayat & Keamanan",
       icon: "history",
-      active: activeNav === "riwayat-kode",
-      onClick: () => scrollToSection("riwayat-kode"),
+      href: "/warga/riwayat",
+      active: section === "riwayat",
     },
   ];
+
+  const pageMeta: Record<WargaSection, { title: string; description: string }> = {
+    overview: {
+      title: "Ringkasan Kesiapsiagaan Rumah",
+      description:
+        "Pantau skor bahaya, progres perbaikan rumah, dan akses cepat fitur keamanan keluarga.",
+    },
+    "cek-foto": {
+      title: "Cek Rumah 2 Zona (AI)",
+      description:
+        "Ambil foto kamar tidur atau jalur pintu & gang. Foto langsung dihapus otomatis setelah diperiksa.",
+    },
+    panduan: {
+      title: "Panduan Aman 3 Langkah",
+      description:
+        "Langkah perbaikan paling prioritas untuk rumah Anda. Tetap dapat dibaca tanpa sinyal internet.",
+    },
+    catatan: {
+      title: "Catatan Pribadi Keluarga",
+      description:
+        "Simpan pengingat lokasi obat, kunci, atau alat bantu. Hanya terlihat oleh keluarga Anda.",
+    },
+    riwayat: {
+      title: "Riwayat & Keamanan Perangkat",
+      description:
+        "Lihat riwayat pemeriksaan AI, bagikan Kode Rumah ke keluarga, atau kelola perangkat aktif.",
+    },
+  };
 
   const filteredNotes = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -878,31 +911,45 @@ export function WargaHomeClient({
         />
 
         {/* 1. Header Konten Utama */}
-        <div id="ringkasan">
-          <DashboardHeader
-            title="Dashboard Kesiapsiagaan Rumah"
-            description="Pantau skor bahaya, periksa kamar dengan AI tanpa penyimpanan foto, dan ikuti panduan aman keluarga."
-            action={
+        <DashboardHeader
+          title={pageMeta[section].title}
+          description={pageMeta[section].description}
+          action={
+            section === "cek-foto" ? (
               <button
                 type="button"
                 disabled={analyzingZone !== null}
                 onClick={() => kamarInputRef.current?.click()}
-                className="min-h-[48px] px-6 rounded-full bg-[#A21CAD] hover:bg-[#7E008A] disabled:opacity-60 text-white font-bold text-[16px] inline-flex items-center gap-2 transition-colors cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px]"
+                className="min-h-[48px] px-6 rounded-full bg-[#A21CAD] hover:bg-[#7E008A] disabled:opacity-60 text-white font-bold text-[16px] inline-flex items-center gap-2 transition-colors cursor-pointer"
               >
                 <MaterialIcon name="photo_camera" className="text-[20px]" />
                 <span>
-                  {analyzingZone ? "Memeriksa Foto..." : "Mulai Cek Foto Rumah"}
+                  {analyzingZone ? "Memeriksa Foto..." : "Ambil Foto Kamar"}
                 </span>
               </button>
-            }
-          />
-        </div>
+            ) : (
+              <Link
+                href="/warga/periksa"
+                className="min-h-[48px] px-6 rounded-full bg-[#A21CAD] hover:bg-[#7E008A] text-white font-bold text-[16px] inline-flex items-center gap-2 transition-colors"
+              >
+                <MaterialIcon name="photo_camera" className="text-[20px]" />
+                <span>Periksa Rumah</span>
+              </Link>
+            )
+          }
+        />
 
         {bootLoading ? (
-          <div className="bg-white rounded-[20px] border border-[#E4E2F2] p-8 text-center text-[#474553]">
-            Memuat data kesiapsiagaan rumah Anda...
-          </div>
-        ) : (
+          <DashboardContentSkeleton
+            variant={
+              section === "overview"
+                ? "overview"
+                : section === "cek-foto" || section === "catatan"
+                ? "form"
+                : "list"
+            }
+          />
+        ) : section === "overview" ? (
           <>
             {/* 2. Grid 4 Kartu Statistik Horizontal */}
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -946,26 +993,24 @@ export function WargaHomeClient({
               />
             </div>
 
-            {/* 3. Area Widget Tengah (Grid 12 Kolom Fleksibel) */}
+            {/* 3. Ringkasan Tengah (Grid 12 Kolom) */}
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-              {/* Widget Besar Kiri: Panduan Aman 3 Langkah + Progres */}
               <DashboardWidget
-                id="panduan-aman"
-                title="Panduan Aman 3 Langkah"
-                subtitle={
-                  advisory?.personalMessage ||
-                  "Tandai setiap langkah yang sudah dirapikan untuk menurunkan skor risiko rumah secara langsung."
-                }
+                title="Progres Panduan Aman 3 Langkah"
+                subtitle="Langkah prioritas untuk menurunkan risiko bahaya rumah."
                 icon="checklist"
                 headerAction={
-                  <span className="px-3 py-1 rounded-full bg-[#F1EEFF] text-[#4330AB] text-[13px] font-bold">
-                    Bisa Tanpa Sinyal
-                  </span>
+                  <Link
+                    href="/warga/panduan"
+                    className="min-h-[40px] px-4 rounded-full border border-[#4330AB] text-[#4330AB] hover:bg-[#F1EEFF] font-bold text-[14px] inline-flex items-center gap-1"
+                  >
+                    <span>Buka Panduan</span>
+                    <MaterialIcon name="arrow_forward" className="text-[16px]" />
+                  </Link>
                 }
                 className="xl:col-span-7"
               >
                 <div className="space-y-4">
-                  {/* Bar Progres Before-After */}
                   <div className="p-4 rounded-[16px] bg-[#FBFBFB] border border-[#E4E2F2] space-y-2">
                     <div className="flex items-center justify-between text-[15px] font-bold">
                       <span className="text-[#1C1A27]">
@@ -991,91 +1036,208 @@ export function WargaHomeClient({
                       />
                     </div>
                   </div>
-
-                  {/* Daftar 3 Langkah */}
-                  <div className="space-y-3">
+                  <ul className="space-y-2.5">
                     {priorityActions.map((action, index) => {
                       const isDone = resolvedStepIndices.includes(index);
                       return (
-                        <div
+                        <li
                           key={index}
-                          className={`p-4 rounded-[16px] border-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                          className={`p-3.5 rounded-[14px] border flex items-center justify-between gap-3 ${
                             isDone
-                              ? "bg-[#ECF7EE] border-[#166534]"
+                              ? "bg-[#ECF7EE] border-[#B7E0C0]"
                               : "bg-[#FBFBFB] border-[#E4E2F2]"
                           }`}
                         >
-                          <div className="flex items-start gap-3 min-w-0">
-                            <span
-                              className={`w-8 h-8 rounded-full font-bold text-[14px] grid place-items-center shrink-0 mt-0.5 ${
-                                isDone
-                                  ? "bg-[#166534] text-white"
-                                  : "bg-[#4330AB] text-white"
-                              }`}
-                            >
-                              {isDone ? (
-                                <MaterialIcon
-                                  name="check"
-                                  className="text-[18px]"
-                                />
-                              ) : (
-                                index + 1
-                              )}
-                            </span>
-                            <p className="text-[16px] text-[#1C1A27] font-medium leading-snug">
-                              {action}
-                            </p>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() => handleToggleStepResolved(index)}
-                            className={`min-h-[48px] px-4 rounded-full font-bold text-[15px] inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px] ${
+                          <span className="text-[15px] font-medium text-[#1C1A27]">
+                            {index + 1}. {action}
+                          </span>
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[12px] font-bold shrink-0 ${
                               isDone
-                                ? "bg-[#166534] text-white hover:bg-[#14532d]"
-                                : "bg-white border-2 border-[#4330AB] text-[#4330AB] hover:bg-[#F1EEFF]"
+                                ? "bg-[#166534] text-white"
+                                : "bg-[#F1EEFF] text-[#4330AB]"
                             }`}
                           >
-                            <MaterialIcon
-                              name={
-                                isDone
-                                  ? "check_circle"
-                                  : "radio_button_unchecked"
-                              }
-                              className="text-[20px]"
-                            />
-                            <span>
-                              {isDone ? "Sudah Dirapikan" : "Tandai Dirapikan"}
-                            </span>
-                          </button>
-                        </div>
+                            {isDone ? "Selesai" : "Belum"}
+                          </span>
+                        </li>
                       );
                     })}
-                  </div>
+                  </ul>
                 </div>
               </DashboardWidget>
 
-              {/* Widget Kanan: Aksi Cepat Cek Foto AI 2 Zona */}
               <DashboardWidget
-                id="cek-foto"
-                title="Cek Rumah 2 Zona (AI)"
-                subtitle="Foto diperiksa langsung lalu dihapus otomatis dari server."
-                icon="photo_camera"
+                title="Aksi Cepat Warga"
+                subtitle="Pilih halaman fitur yang ingin Anda buka."
+                icon="bolt"
                 className="xl:col-span-5"
               >
                 <div className="space-y-3">
+                  <Link
+                    href="/warga/periksa"
+                    className="w-full min-h-[68px] p-4 rounded-[16px] border border-[#E4E2F2] hover:border-[#4330AB] bg-[#FBFBFB] hover:bg-[#F1EEFF]/50 flex items-center justify-between gap-3 transition-colors"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="w-10 h-10 rounded-[12px] bg-[#E4DFFF] text-[#4330AB] grid place-items-center shrink-0">
+                        <MaterialIcon name="photo_camera" className="text-[22px]" />
+                      </span>
+                      <div>
+                        <p className="font-bold text-[16px] text-[#1C1A27]">
+                          Cek Foto Kamar &amp; Gang
+                        </p>
+                        <p className="text-[14px] text-[#474553]">
+                          {checkedZonesCount}/2 zona sudah diperiksa
+                        </p>
+                      </div>
+                    </div>
+                    <MaterialIcon
+                      name="chevron_right"
+                      className="text-[22px] text-[#4330AB]"
+                    />
+                  </Link>
+
+                  <Link
+                    href="/warga/catatan"
+                    className="w-full min-h-[68px] p-4 rounded-[16px] border border-[#E4E2F2] hover:border-[#4330AB] bg-[#FBFBFB] hover:bg-[#F1EEFF]/50 flex items-center justify-between gap-3 transition-colors"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="w-10 h-10 rounded-[12px] bg-[#ECF7EE] text-[#166534] grid place-items-center shrink-0">
+                        <MaterialIcon name="lock" className="text-[22px]" />
+                      </span>
+                      <div>
+                        <p className="font-bold text-[16px] text-[#1C1A27]">
+                          Catatan Pribadi Keluarga
+                        </p>
+                        <p className="text-[14px] text-[#474553]">
+                          Khusus keluarga, tidak terlihat RT/BPBD
+                        </p>
+                      </div>
+                    </div>
+                    <MaterialIcon
+                      name="chevron_right"
+                      className="text-[22px] text-[#4330AB]"
+                    />
+                  </Link>
+
+                  <Link
+                    href="/warga/riwayat"
+                    className="w-full min-h-[68px] p-4 rounded-[16px] border border-[#E4E2F2] hover:border-[#4330AB] bg-[#FBFBFB] hover:bg-[#F1EEFF]/50 flex items-center justify-between gap-3 transition-colors"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="w-10 h-10 rounded-[12px] bg-[#F1EEFF] text-[#4330AB] grid place-items-center shrink-0">
+                        <MaterialIcon name="key" className="text-[22px]" />
+                      </span>
+                      <div>
+                        <p className="font-bold text-[16px] text-[#1C1A27]">
+                          Kode Rumah &amp; Perangkat
+                        </p>
+                        <p className="text-[14px] text-[#474553] font-mono">
+                          {household?.familyCode || "KWL-XXXXX"}
+                        </p>
+                      </div>
+                    </div>
+                    <MaterialIcon
+                      name="chevron_right"
+                      className="text-[22px] text-[#4330AB]"
+                    />
+                  </Link>
+                </div>
+              </DashboardWidget>
+            </div>
+
+            {/* 4. Area Bawah Overview: 2 Kartu Berdampingan */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+              <DashboardWidget
+                title="Riwayat Pemeriksaan Terbaru"
+                subtitle="3 pemeriksaan AI terakhir pada rumah Anda."
+                icon="history"
+                headerAction={
+                  <Link
+                    href="/warga/riwayat"
+                    className="text-[14px] font-bold text-[#4330AB] hover:underline"
+                  >
+                    Lihat Semua
+                  </Link>
+                }
+              >
+                <ActivityList
+                  items={activityItems.slice(0, 3)}
+                  emptyTitle="Belum ada riwayat pemeriksaan"
+                  emptyDescription="Buka menu Cek Foto AI untuk memulai pemeriksaan pertama."
+                />
+              </DashboardWidget>
+
+              {household && (
+                <DashboardWidget
+                  title="Identitas Rumah Siaga"
+                  subtitle={`${household.rtCode} • ${formatKelurahanLabel(
+                    household.kelurahanCode
+                  )}`}
+                  icon="home"
+                  headerAction={
+                    <Link
+                      href="/warga/riwayat"
+                      className="text-[14px] font-bold text-[#4330AB] hover:underline"
+                    >
+                      Kelola Keamanan
+                    </Link>
+                  }
+                >
+                  <div className="space-y-3">
+                    <div className="p-4 rounded-[16px] bg-[#F1EEFF] border border-[#E4E2F2] flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <span className="block text-[13px] font-bold text-[#474553]">
+                          Kode Rumah
+                        </span>
+                        <span className="font-mono text-[26px] font-extrabold text-[#4330AB]">
+                          {household.familyCode}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleCopyCode}
+                        className="min-h-[44px] px-4 rounded-full border-2 border-[#4330AB] bg-white hover:bg-[#F1EEFF] text-[#4330AB] font-bold text-[14px] inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <MaterialIcon
+                          name={copiedCode ? "check" : "content_copy"}
+                          className="text-[18px]"
+                        />
+                        <span>{copiedCode ? "Tersalin" : "Salin Kode"}</span>
+                      </button>
+                    </div>
+                    {household.streetAddress && (
+                      <p className="text-[15px] text-[#474553]">
+                        Alamat: <strong className="text-[#1C1A27]">{household.streetAddress}</strong>
+                      </p>
+                    )}
+                  </div>
+                </DashboardWidget>
+              )}
+            </div>
+          </>
+        ) : section === "cek-foto" ? (
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+            <DashboardWidget
+              title="Pilih Zona Pemeriksaan Foto"
+              subtitle="Ketuk salah satu zona di bawah untuk mengambil foto atau memilih dari galeri."
+              icon="photo_camera"
+              className="xl:col-span-8"
+            >
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <button
                     type="button"
                     disabled={analyzingZone !== null}
                     onClick={() => kamarInputRef.current?.click()}
-                    className="w-full min-h-[84px] p-4 rounded-[16px] border-2 border-[#E4E2F2] hover:border-[#4330AB] bg-[#FBFBFB] hover:bg-[#F1EEFF]/50 text-left flex items-start gap-3 transition-colors cursor-pointer"
+                    className="w-full min-h-[128px] p-5 rounded-[18px] border-2 border-[#E4E2F2] hover:border-[#4330AB] bg-[#FBFBFB] hover:bg-[#F1EEFF]/50 text-left flex items-start gap-3.5 transition-colors cursor-pointer"
                   >
-                    <span className="w-11 h-11 rounded-[12px] bg-[#E4DFFF] text-[#4330AB] grid place-items-center shrink-0 mt-0.5">
-                      <MaterialIcon name="bed" className="text-[24px]" />
+                    <span className="w-12 h-12 rounded-[14px] bg-[#E4DFFF] text-[#4330AB] grid place-items-center shrink-0">
+                      <MaterialIcon name="bed" className="text-[26px]" />
                     </span>
                     <div className="flex-1 min-w-0">
-                      <div className="flex flex-wrap items-center justify-between gap-1.5">
-                        <span className="font-bold text-[17px] text-[#1C1A27]">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-bold text-[18px] text-[#1C1A27]">
                           Zona 1: Kamar Tidur
                         </span>
                         <span
@@ -1092,8 +1254,9 @@ export function WargaHomeClient({
                             : "Belum Dicek"}
                         </span>
                       </div>
-                      <p className="text-[14px] text-[#474553] mt-1">
-                        Potret kasur, lemari tinggi, atau benda berisiko jatuh.
+                      <p className="text-[15px] text-[#474553] mt-1.5">
+                        Potret posisi kasur, lemari tinggi, atau benda berisiko
+                        jatuh saat gempa.
                       </p>
                     </div>
                   </button>
@@ -1102,15 +1265,15 @@ export function WargaHomeClient({
                     type="button"
                     disabled={analyzingZone !== null}
                     onClick={() => gangInputRef.current?.click()}
-                    className="w-full min-h-[84px] p-4 rounded-[16px] border-2 border-[#E4E2F2] hover:border-[#4330AB] bg-[#FBFBFB] hover:bg-[#F1EEFF]/50 text-left flex items-start gap-3 transition-colors cursor-pointer"
+                    className="w-full min-h-[128px] p-5 rounded-[18px] border-2 border-[#E4E2F2] hover:border-[#4330AB] bg-[#FBFBFB] hover:bg-[#F1EEFF]/50 text-left flex items-start gap-3.5 transition-colors cursor-pointer"
                   >
-                    <span className="w-11 h-11 rounded-[12px] bg-[#E4DFFF] text-[#4330AB] grid place-items-center shrink-0 mt-0.5">
-                      <MaterialIcon name="door_front" className="text-[24px]" />
+                    <span className="w-12 h-12 rounded-[14px] bg-[#E4DFFF] text-[#4330AB] grid place-items-center shrink-0">
+                      <MaterialIcon name="door_front" className="text-[26px]" />
                     </span>
                     <div className="flex-1 min-w-0">
-                      <div className="flex flex-wrap items-center justify-between gap-1.5">
-                        <span className="font-bold text-[17px] text-[#1C1A27]">
-                          Zona 2: Pintu &amp; Akses Gang
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-bold text-[18px] text-[#1C1A27]">
+                          Zona 2: Pintu &amp; Gang
                         </span>
                         <span
                           className={`px-2.5 py-0.5 rounded-full text-[12px] font-bold border ${
@@ -1126,188 +1289,284 @@ export function WargaHomeClient({
                             : "Belum Dicek"}
                         </span>
                       </div>
-                      <p className="text-[14px] text-[#474553] mt-1">
-                        Cek lebar jalur minimal 90 cm, undakan, atau got
-                        terbuka.
+                      <p className="text-[15px] text-[#474553] mt-1.5">
+                        Cek lebar jalur minimal 90 cm untuk kursi roda/tandu,
+                        undakan teras, atau got terbuka.
                       </p>
                     </div>
                   </button>
-
-                  {cameraFeedback && (
-                    <div
-                      role="status"
-                      className="p-3 rounded-[14px] bg-[#ECF7EE] border border-[#B7E0C0] text-[#166534] text-[14px] font-bold"
-                    >
-                      {cameraFeedback}
-                    </div>
-                  )}
-
-                  <p className="text-[14px] text-[#166534] bg-[#ECF7EE] border border-[#B7E0C0] rounded-[14px] px-3.5 py-2.5 flex items-start gap-2 font-semibold">
-                    <MaterialIcon
-                      name="verified_user"
-                      className="text-[18px] shrink-0 mt-0.5"
-                    />
-                    <span>
-                      Foto langsung dihapus otomatis setelah diperiksa, tidak
-                      disimpan di server.
-                    </span>
-                  </p>
                 </div>
-              </DashboardWidget>
-            </div>
 
-            {/* 4. Area Bawah Dashboard: 2 Card Berdampingan */}
-            <div
-              id="riwayat-kode"
-              className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start"
+                {cameraFeedback && (
+                  <div
+                    role="status"
+                    className="p-4 rounded-[14px] bg-[#ECF7EE] border border-[#B7E0C0] text-[#166534] text-[15px] font-bold"
+                  >
+                    {cameraFeedback}
+                  </div>
+                )}
+              </div>
+            </DashboardWidget>
+
+            <DashboardWidget
+              title="Jaminan Privasi Foto"
+              subtitle="Zero-Retention Image Processing"
+              icon="verified_user"
+              className="xl:col-span-4"
             >
-              {/* Card Bawah Kiri: Riwayat Pemeriksaan AI Terbaru */}
-              <DashboardWidget
-                title="Riwayat Pemeriksaan AI Terbaru"
-                subtitle="Perbandingan skor risiko rumah sebelum dan sesudah dirapikan."
-                icon="history"
-              >
-                <ActivityList
-                  items={activityItems}
-                  emptyTitle="Belum ada riwayat pemeriksaan"
-                  emptyDescription="Mulai cek foto Kamar Tidur atau Pintu & Gang untuk mencatat kesiapsiagaan rumah Anda."
+              <div className="space-y-3 text-[15px] text-[#474553]">
+                <div className="p-3.5 rounded-[14px] bg-[#ECF7EE] border border-[#B7E0C0] text-[#166534] font-bold">
+                  0 Foto Disimpan di Server
+                </div>
+                <p>
+                  Foto kamar atau pintu Anda hanya dibaca sesaat untuk mendeteksi
+                  hambatan jalur evakuasi, lalu langsung dihapus otomatis.
+                </p>
+                <p>
+                  Setelah foto selesai diperiksa, Anda dapat menyetujui atau
+                  melepas centang temuan sebelum skor dihitung.
+                </p>
+              </div>
+            </DashboardWidget>
+          </div>
+        ) : section === "panduan" ? (
+          <DashboardWidget
+            title="Daftar Panduan Perbaikan Prioritas"
+            subtitle={
+              advisory?.personalMessage ||
+              "Tandai setiap langkah yang sudah dirapikan agar skor bahaya rumah langsung turun."
+            }
+            icon="checklist"
+            headerAction={
+              <span className="px-3 py-1 rounded-full bg-[#F1EEFF] text-[#4330AB] text-[14px] font-bold">
+                {resolvedCount}/{priorityActions.length} Tuntas
+              </span>
+            }
+          >
+            <div className="space-y-4">
+              <div className="h-3 rounded-full bg-[#EBE5F8] overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${risk.barClass}`}
+                  style={{
+                    width: `${Math.max(
+                      10,
+                      Math.round(
+                        (resolvedCount / Math.max(priorityActions.length, 1)) *
+                          100
+                      )
+                    )}%`,
+                  }}
                 />
-              </DashboardWidget>
+              </div>
 
-              {/* Card Bawah Kanan: Catatan Pribadi Keluarga + Kode Rumah & Keamanan */}
-              <div id="catatan-keluarga" className="space-y-6">
-                <DashboardWidget
-                  title="Catatan Pribadi Keluarga"
-                  subtitle="Hanya bisa dilihat keluarga Anda, tidak terlihat oleh RT atau BPBD."
-                  icon="lock"
+              <div className="space-y-3.5">
+                {priorityActions.map((action, index) => {
+                  const isDone = resolvedStepIndices.includes(index);
+                  return (
+                    <div
+                      key={index}
+                      className={`p-5 rounded-[18px] border-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors ${
+                        isDone
+                          ? "bg-[#ECF7EE] border-[#166534]"
+                          : "bg-[#FBFBFB] border-[#E4E2F2]"
+                      }`}
+                    >
+                      <div className="flex items-start gap-3 min-w-0">
+                        <span
+                          className={`w-9 h-9 rounded-full font-bold text-[15px] grid place-items-center shrink-0 mt-0.5 ${
+                            isDone
+                              ? "bg-[#166534] text-white"
+                              : "bg-[#4330AB] text-white"
+                          }`}
+                        >
+                          {isDone ? (
+                            <MaterialIcon name="check" className="text-[20px]" />
+                          ) : (
+                            index + 1
+                          )}
+                        </span>
+                        <p className="text-[17px] text-[#1C1A27] font-medium leading-snug">
+                          {action}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleToggleStepResolved(index)}
+                        className={`min-h-[52px] px-5 rounded-full font-bold text-[16px] inline-flex items-center justify-center gap-2 shrink-0 transition-colors cursor-pointer ${
+                          isDone
+                            ? "bg-[#166534] text-white hover:bg-[#14532d]"
+                            : "bg-white border-2 border-[#4330AB] text-[#4330AB] hover:bg-[#F1EEFF]"
+                        }`}
+                      >
+                        <MaterialIcon
+                          name={
+                            isDone ? "check_circle" : "radio_button_unchecked"
+                          }
+                          className="text-[22px]"
+                        />
+                        <span>
+                          {isDone
+                            ? "Sudah Dirapikan"
+                            : "Tandai Sudah Dirapikan"}
+                        </span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </DashboardWidget>
+        ) : section === "catatan" ? (
+          <div className="max-w-[760px]">
+            <DashboardWidget
+              title="Catatan Internal Keluarga"
+              subtitle="Hanya bisa dilihat keluarga Anda, tidak terlihat oleh RT atau BPBD."
+              icon="lock"
+            >
+              <form onSubmit={handleSaveUserNote} className="space-y-4">
+                <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-[14px] bg-[#ECF7EE] border border-[#B7E0C0] text-[#166534] text-[14px] font-bold">
+                  <MaterialIcon name="lock" className="text-[18px]" />
+                  <span>Tersimpan pribadi di akun rumah keluarga Anda.</span>
+                </div>
+
+                <label htmlFor="warga-user-note" className="sr-only">
+                  Catatan Pribadi Keluarga
+                </label>
+                <textarea
+                  id="warga-user-note"
+                  rows={5}
+                  value={userNote}
+                  onChange={(e) => setUserNote(e.target.value)}
+                  placeholder="Contoh: Kursi roda lipat di balik pintu depan, obat rutin di laci atas, senter cadangan di meja ruang tamu."
+                  className="w-full p-4 rounded-[16px] border border-[#C9C4D5] bg-[#FBFBFB] text-[17px] text-[#1C1A27] placeholder:text-[#6A6778] focus:bg-white focus:border-[#4330AB] focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px]"
+                />
+
+                {noteStatusMsg && (
+                  <p
+                    role="status"
+                    className="text-[15px] font-bold text-[#166534]"
+                  >
+                    {noteStatusMsg}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={savingNote}
+                  className="min-h-[52px] px-7 rounded-full bg-[#A21CAD] hover:bg-[#7E008A] disabled:opacity-60 text-white font-bold text-[17px] transition-colors cursor-pointer"
                 >
-                  <form onSubmit={handleSaveUserNote} className="space-y-3">
-                    <label htmlFor="warga-user-note" className="sr-only">
-                      Catatan Pribadi Keluarga
-                    </label>
-                    <textarea
-                      id="warga-user-note"
-                      rows={3}
-                      value={userNote}
-                      onChange={(e) => setUserNote(e.target.value)}
-                      placeholder="Contoh: Kursi roda lipat di balik pintu depan, obat rutin di laci atas."
-                      className="w-full p-3.5 rounded-[14px] border border-[#C9C4D5] bg-[#FBFBFB] text-[16px] text-[#1C1A27] placeholder:text-[#6A6778] focus:bg-white focus:border-[#4330AB] focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px]"
-                    />
+                  {savingNote ? "Menyimpan..." : "Simpan Catatan Keluarga"}
+                </button>
+              </form>
+            </DashboardWidget>
+          </div>
+        ) : (
+          /* section === "riwayat" */
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <DashboardWidget
+              title="Riwayat Pemeriksaan AI"
+              subtitle="Seluruh catatan pemeriksaan dan perubahan skor keamanan rumah Anda."
+              icon="history"
+              className="lg:col-span-7"
+            >
+              <ActivityList
+                items={activityItems}
+                emptyTitle="Belum ada riwayat pemeriksaan"
+                emptyDescription="Buka halaman Cek Foto AI untuk melakukan pemeriksaan rumah pertama."
+              />
+            </DashboardWidget>
 
-                    {noteStatusMsg && (
+            {household && (
+              <DashboardWidget
+                title="Kode Rumah & Keamanan Perangkat"
+                subtitle={`${household.rtCode} • ${formatKelurahanLabel(
+                  household.kelurahanCode
+                )}${
+                  household.streetAddress ? ` • ${household.streetAddress}` : ""
+                }`}
+                icon="key"
+                className="lg:col-span-5"
+              >
+                <div className="space-y-4">
+                  <div className="p-4 rounded-[16px] bg-[#F1EEFF] border border-[#E4E2F2] space-y-3">
+                    <span className="block font-mono text-[30px] font-extrabold tracking-wider text-[#4330AB]">
+                      {household.familyCode}
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={handleCopyCode}
+                        className="min-h-[48px] px-5 rounded-full border-2 border-[#4330AB] bg-white hover:bg-[#F1EEFF] text-[#4330AB] font-bold text-[15px] inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <MaterialIcon
+                          name={copiedCode ? "check" : "content_copy"}
+                          className="text-[18px]"
+                        />
+                        <span>{copiedCode ? "Tersalin" : "Salin Kode"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleShareWhatsApp}
+                        className="min-h-[48px] px-5 rounded-full border-2 border-[#166534] bg-[#ECF7EE] hover:bg-[#dcf2e1] text-[#166534] font-bold text-[15px] inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <MaterialIcon name="share" className="text-[18px]" />
+                        <span>Kirim WhatsApp</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="pt-4 border-t border-dashed border-[#C9C4D5] space-y-2.5">
+                    {securityMsg && (
                       <p
                         role="status"
-                        className="text-[14px] font-bold text-[#166534]"
+                        className="p-3 rounded-[12px] bg-[#FBFBFB] border border-[#E4E2F2] text-[14px] font-bold text-[#1C1A27]"
                       >
-                        {noteStatusMsg}
+                        {securityMsg}
                       </p>
                     )}
-
-                    <button
-                      type="submit"
-                      disabled={savingNote}
-                      className="min-h-[48px] px-6 rounded-full bg-[#A21CAD] hover:bg-[#7E008A] disabled:opacity-60 text-white font-bold text-[16px] transition-colors cursor-pointer"
-                    >
-                      {savingNote ? "Menyimpan..." : "Simpan Catatan"}
-                    </button>
-                  </form>
-                </DashboardWidget>
-
-                {household && (
-                  <DashboardWidget
-                    title="Kode Rumah & Keamanan Perangkat"
-                    subtitle={`${household.rtCode} • ${formatKelurahanLabel(
-                      household.kelurahanCode
-                    )}${
-                      household.streetAddress
-                        ? ` • ${household.streetAddress}`
-                        : ""
-                    }`}
-                    icon="key"
-                  >
-                    <div className="space-y-4">
-                      <div className="p-4 rounded-[16px] bg-[#F1EEFF] border border-[#E4E2F2] flex flex-wrap items-center justify-between gap-3">
-                        <span className="font-mono text-[28px] font-extrabold tracking-wider text-[#4330AB]">
-                          {household.familyCode}
-                        </span>
-                        <div className="flex flex-wrap gap-2">
+                    {!confirmRevoke ? (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmRevoke(true)}
+                        className="w-full min-h-[52px] px-4 rounded-full border border-[#DC2626] bg-white hover:bg-[#FEE2E2] text-[#991B1B] font-bold text-[15px] inline-flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        <MaterialIcon
+                          name="devices_off"
+                          className="text-[20px]"
+                        />
+                        <span>Keluarkan Semua Perangkat Lain</span>
+                      </button>
+                    ) : (
+                      <div className="p-4 rounded-[14px] bg-[#FEE2E2]/40 border border-[#DC2626] space-y-3">
+                        <p className="text-[15px] font-bold text-[#991B1B]">
+                          Yakin keluarkan semua HP pendamping lain? Hanya HP ini
+                          yang tetap masuk.
+                        </p>
+                        <div className="grid grid-cols-2 gap-2">
                           <button
                             type="button"
-                            onClick={handleCopyCode}
-                            className="min-h-[44px] px-4 rounded-full border-2 border-[#4330AB] bg-white hover:bg-[#F1EEFF] text-[#4330AB] font-bold text-[14px] inline-flex items-center gap-1.5 cursor-pointer"
+                            onClick={() => setConfirmRevoke(false)}
+                            className="h-12 rounded-full border border-[#4330AB] bg-white text-[#4330AB] font-bold text-[15px] cursor-pointer"
                           >
-                            <MaterialIcon
-                              name={copiedCode ? "check" : "content_copy"}
-                              className="text-[18px]"
-                            />
-                            <span>{copiedCode ? "Tersalin" : "Salin Kode"}</span>
+                            Batal
                           </button>
                           <button
                             type="button"
-                            onClick={handleShareWhatsApp}
-                            className="min-h-[44px] px-4 rounded-full border-2 border-[#166534] bg-[#ECF7EE] hover:bg-[#dcf2e1] text-[#166534] font-bold text-[14px] inline-flex items-center gap-1.5 cursor-pointer"
+                            disabled={revokingDevices}
+                            onClick={handleRevokeOtherDevices}
+                            className="h-12 rounded-full bg-[#DC2626] text-white font-bold text-[15px] cursor-pointer"
                           >
-                            <MaterialIcon name="share" className="text-[18px]" />
-                            <span>WhatsApp</span>
+                            {revokingDevices ? "Memproses..." : "Ya, Keluarkan"}
                           </button>
                         </div>
                       </div>
-
-                      <div className="pt-3 border-t border-dashed border-[#C9C4D5] space-y-2.5">
-                        {securityMsg && (
-                          <p
-                            role="status"
-                            className="p-3 rounded-[12px] bg-[#FBFBFB] border border-[#E4E2F2] text-[14px] font-bold text-[#1C1A27]"
-                          >
-                            {securityMsg}
-                          </p>
-                        )}
-                        {!confirmRevoke ? (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmRevoke(true)}
-                            className="w-full min-h-[48px] px-4 rounded-full border border-[#DC2626] bg-white hover:bg-[#FEE2E2] text-[#991B1B] font-bold text-[15px] inline-flex items-center justify-center gap-2 cursor-pointer"
-                          >
-                            <MaterialIcon
-                              name="devices_off"
-                              className="text-[20px]"
-                            />
-                            <span>Keluarkan Semua Perangkat Lain</span>
-                          </button>
-                        ) : (
-                          <div className="p-3.5 rounded-[14px] bg-[#FEE2E2]/40 border border-[#DC2626] space-y-2.5">
-                            <p className="text-[14px] font-bold text-[#991B1B]">
-                              Yakin keluarkan semua HP pendamping lain? Hanya HP
-                              ini yang tetap masuk.
-                            </p>
-                            <div className="grid grid-cols-2 gap-2">
-                              <button
-                                type="button"
-                                onClick={() => setConfirmRevoke(false)}
-                                className="h-11 rounded-full border border-[#4330AB] bg-white text-[#4330AB] font-bold text-[15px] cursor-pointer"
-                              >
-                                Batal
-                              </button>
-                              <button
-                                type="button"
-                                disabled={revokingDevices}
-                                onClick={handleRevokeOtherDevices}
-                                className="h-11 rounded-full bg-[#DC2626] text-white font-bold text-[15px] cursor-pointer"
-                              >
-                                {revokingDevices
-                                  ? "Memproses..."
-                                  : "Ya, Keluarkan"}
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </DashboardWidget>
-                )}
-              </div>
-            </div>
-          </>
+                    )}
+                  </div>
+                </div>
+              </DashboardWidget>
+            )}
+          </div>
         )}
       </DashboardLayout>
 

@@ -2,6 +2,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { StaffSessionPayload } from "@/lib/auth-security";
 import type { AggregatedBpbdStats } from "@/lib/prisma";
@@ -14,18 +15,21 @@ import { StatCard } from "@/components/dashboard/StatCard";
 import { DashboardWidget } from "@/components/dashboard/DashboardWidget";
 import { MaterialIcon } from "@/components/dashboard/MaterialIcon";
 
+export type BpbdSection = "overview" | "analitik" | "klaster";
+
 interface BpbdDashboardClientProps {
+  section?: BpbdSection;
   official: StaffSessionPayload;
   stats: AggregatedBpbdStats;
 }
 
 export function BpbdDashboardClient({
+  section = "overview",
   official,
   stats,
 }: BpbdDashboardClientProps) {
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
-  const [activeNav, setActiveNav] = useState("ringkasan-bpbd");
   const [loggingOut, setLoggingOut] = useState(false);
 
   const handleLogout = async () => {
@@ -72,40 +76,46 @@ export function BpbdDashboardClient({
     URL.revokeObjectURL(url);
   };
 
-  const scrollTo = (id: string) => {
-    setActiveNav(id);
-    document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
-  };
-
   const navItems: DashboardNavItem[] = [
     {
-      id: "ringkasan-bpbd",
+      id: "overview",
       label: "Ringkasan Wilayah",
       icon: "dashboard",
-      active: activeNav === "ringkasan-bpbd",
-      onClick: () => scrollTo("ringkasan-bpbd"),
+      href: "/dashboard/bpbd",
+      active: section === "overview",
     },
     {
-      id: "analitik-risiko",
+      id: "analitik",
       label: "Analitik Risiko",
       icon: "trending_down",
-      active: activeNav === "analitik-risiko",
-      onClick: () => scrollTo("analitik-risiko"),
+      href: "/dashboard/bpbd/analitik",
+      active: section === "analitik",
     },
     {
-      id: "klaster-rt",
+      id: "klaster",
       label: "Klaster RT/RW",
       icon: "corporate_fare",
-      active: activeNav === "klaster-rt",
-      onClick: () => scrollTo("klaster-rt"),
-    },
-    {
-      id: "unduh-csv",
-      label: "Ekspor Data CSV",
-      icon: "download",
-      onClick: handleDownloadCsv,
+      href: "/dashboard/bpbd/klaster",
+      active: section === "klaster",
     },
   ];
+
+  const pageMeta: Record<BpbdSection, { title: string; description: string }> = {
+    overview: {
+      title: "Ringkasan Wilayah BPBD",
+      description: `${official.name} (${official.areaCode}) — Rekapitulasi kesiapsiagaan dan alokasi logistik darurat tingkat kota.`,
+    },
+    analitik: {
+      title: "Analitik Risiko Before–After",
+      description:
+        "Evaluasi efektivitas perbaikan mandiri warga dan distribusi risiko di seluruh klaster RT/RW.",
+    },
+    klaster: {
+      title: "Distribusi Klaster RT/RW",
+      description:
+        "Rincian kebutuhan kursi roda, papan ramp, dan personel relawan per klaster wilayah.",
+    },
+  };
 
   const totalMonitored = Math.max(stats.totalHouseholdsMonitored, 1);
 
@@ -127,95 +137,160 @@ export function BpbdDashboardClient({
         </span>
       }
     >
-      {/* 1. Header Konten Utama */}
-      <div id="ringkasan-bpbd">
-        <DashboardHeader
-          title="Dashboard Analitik Wilayah BPBD"
-          description={`${official.name} (${official.areaCode}) — Rekapitulasi kesiapsiagaan dan alokasi logistik darurat tingkat kota.`}
-          action={
-            <>
-              <button
-                type="button"
-                onClick={handleDownloadCsv}
-                className="min-h-[48px] px-5 rounded-full border-2 border-[#4330AB] bg-white hover:bg-[#F1EEFF] text-[#4330AB] font-bold text-[15px] inline-flex items-center gap-2 cursor-pointer"
-              >
-                <MaterialIcon name="download" className="text-[20px]" />
-                <span>Unduh CSV</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="min-h-[48px] px-5 rounded-full bg-[#A21CAD] hover:bg-[#7E008A] text-white font-bold text-[15px] inline-flex items-center gap-2 cursor-pointer"
-              >
-                <MaterialIcon name="print" className="text-[20px]" />
-                <span>Cetak / PDF Rekap</span>
-              </button>
-            </>
-          }
-        />
-      </div>
+      <DashboardHeader
+        title={pageMeta[section].title}
+        description={pageMeta[section].description}
+        action={
+          <>
+            <button
+              type="button"
+              onClick={handleDownloadCsv}
+              className="min-h-[48px] px-5 rounded-full border-2 border-[#4330AB] bg-white hover:bg-[#F1EEFF] text-[#4330AB] font-bold text-[15px] inline-flex items-center gap-2 cursor-pointer"
+            >
+              <MaterialIcon name="download" className="text-[20px]" />
+              <span>Unduh CSV</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="min-h-[48px] px-5 rounded-full bg-[#A21CAD] hover:bg-[#7E008A] text-white font-bold text-[15px] inline-flex items-center gap-2 cursor-pointer"
+            >
+              <MaterialIcon name="print" className="text-[20px]" />
+              <span>Cetak / PDF Rekap</span>
+            </button>
+          </>
+        }
+      />
 
-      {/* 2. 4 Kartu Statistik Horizontal */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <StatCard
-          label="Rumah Rentan Terpantau"
-          value={stats.totalHouseholdsMonitored}
-          unit="rumah"
-          hint={`${stats.riskBreakdown.tinggi} tinggi • ${stats.riskBreakdown.aman} aman`}
-          icon="home"
-          tone="primary"
-        />
-        <StatCard
-          label="Penurunan Risiko Before-After"
-          value={`-${stats.averageRiskReductionPercent}%`}
-          hint={`Skor ${stats.averageScoreBefore} → ${stats.averageScoreAfter}`}
-          icon="trending_down"
-          tone="safe"
-        />
-        <StatCard
-          label="Kebutuhan Kursi Roda"
-          value={stats.assistiveEquipmentTotals.kursiRoda}
-          unit="unit"
-          hint={`+ ${stats.assistiveEquipmentTotals.papanRamp} papan ramp`}
-          icon="accessible"
-          tone="warning"
-        />
-        <StatCard
-          label="Kebutuhan Relawan Siaga"
-          value={stats.assistiveEquipmentTotals.relawanEvakuasi}
-          unit="orang"
-          hint="Penjemputan serentak"
-          icon="groups"
-          tone="primary"
-        />
-      </div>
+      {section === "overview" ? (
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <StatCard
+              label="Rumah Rentan Terpantau"
+              value={stats.totalHouseholdsMonitored}
+              unit="rumah"
+              hint={`${stats.riskBreakdown.tinggi} tinggi • ${stats.riskBreakdown.aman} aman`}
+              icon="home"
+              tone="primary"
+            />
+            <StatCard
+              label="Penurunan Risiko Before-After"
+              value={`-${stats.averageRiskReductionPercent}%`}
+              hint={`Skor ${stats.averageScoreBefore} → ${stats.averageScoreAfter}`}
+              icon="trending_down"
+              tone="safe"
+            />
+            <StatCard
+              label="Kebutuhan Kursi Roda"
+              value={stats.assistiveEquipmentTotals.kursiRoda}
+              unit="unit"
+              hint={`+ ${stats.assistiveEquipmentTotals.papanRamp} papan ramp`}
+              icon="accessible"
+              tone="warning"
+            />
+            <StatCard
+              label="Kebutuhan Relawan Siaga"
+              value={stats.assistiveEquipmentTotals.relawanEvakuasi}
+              unit="orang"
+              hint="Penjemputan serentak"
+              icon="groups"
+              tone="primary"
+            />
+          </div>
 
-      {/* 3. Area Widget Tengah (Grid 12 Kolom) */}
-      <div
-        id="analitik-risiko"
-        className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start"
-      >
-        {/* Grafik Perbandingan Risiko & Distribusi */}
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+            <DashboardWidget
+              title="Ringkasan Alokasi Logistik & CSR"
+              subtitle="Total estimasi alat bantu evakuasi tingkat wilayah."
+              icon="inventory_2"
+              headerAction={
+                <Link
+                  href="/dashboard/bpbd/klaster"
+                  className="min-h-[40px] px-4 rounded-full border border-[#4330AB] text-[#4330AB] hover:bg-[#F1EEFF] font-bold text-[14px] inline-flex items-center gap-1"
+                >
+                  <span>Lihat Per Klaster</span>
+                  <MaterialIcon name="arrow_forward" className="text-[16px]" />
+                </Link>
+              }
+              className="xl:col-span-7"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                <div className="p-4 rounded-[16px] bg-[#FBFBFB] border border-[#E4E2F2] space-y-1">
+                  <span className="text-[14px] font-bold text-[#474553]">
+                    Kursi Roda
+                  </span>
+                  <p className="text-[32px] font-extrabold text-[#4330AB] tabular-nums">
+                    {stats.assistiveEquipmentTotals.kursiRoda}
+                  </p>
+                  <span className="text-[13px] text-[#474553]">unit</span>
+                </div>
+                <div className="p-4 rounded-[16px] bg-[#FBFBFB] border border-[#E4E2F2] space-y-1">
+                  <span className="text-[14px] font-bold text-[#474553]">
+                    Papan Ramp
+                  </span>
+                  <p className="text-[32px] font-extrabold text-[#B45309] tabular-nums">
+                    {stats.assistiveEquipmentTotals.papanRamp}
+                  </p>
+                  <span className="text-[13px] text-[#474553]">unit</span>
+                </div>
+                <div className="p-4 rounded-[16px] bg-[#FBFBFB] border border-[#E4E2F2] space-y-1">
+                  <span className="text-[14px] font-bold text-[#474553]">
+                    Relawan Siaga
+                  </span>
+                  <p className="text-[32px] font-extrabold text-[#166534] tabular-nums">
+                    {stats.assistiveEquipmentTotals.relawanEvakuasi}
+                  </p>
+                  <span className="text-[13px] text-[#474553]">orang</span>
+                </div>
+              </div>
+            </DashboardWidget>
+
+            <DashboardWidget
+              title="Kepatuhan Privasi Wilayah"
+              subtitle="Zero Individual Data Exposure"
+              icon="verified_user"
+              headerAction={
+                <Link
+                  href="/dashboard/bpbd/analitik"
+                  className="text-[14px] font-bold text-[#4330AB] hover:underline"
+                >
+                  Analitik Risiko
+                </Link>
+              }
+              className="xl:col-span-5"
+            >
+              <div className="space-y-3 text-[15px] text-[#474553]">
+                <div className="p-3.5 rounded-[14px] bg-[#ECF7EE] border border-[#B7E0C0] text-[#166534] font-bold">
+                  0 NIK &bull; 0 Foto Kamar &bull; 0 Catatan Pribadi
+                </div>
+                <p>
+                  Dasbor BPBD hanya menampilkan agregat klaster RT/RW untuk
+                  koordinasi logistik darurat sesuai standar BNPB dan PUPR.
+                </p>
+              </div>
+            </DashboardWidget>
+          </div>
+        </>
+      ) : section === "analitik" ? (
         <DashboardWidget
           title="Perbandingan Risiko Wilayah (Before vs After)"
           subtitle="Penurunan rata-rata skor bahaya rumah warga rentan setelah perbaikan mandiri."
           icon="analytics"
-          className="xl:col-span-7"
         >
-          <div className="space-y-5">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="p-4 rounded-[16px] bg-[#FEE2E2]/50 border border-[#DC2626]/30 space-y-2">
-                <span className="text-[14px] font-bold text-[#991B1B]">
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="p-5 rounded-[18px] bg-[#FEE2E2]/50 border border-[#DC2626]/30 space-y-2">
+                <span className="text-[15px] font-bold text-[#991B1B]">
                   Rata-Rata Skor Sebelum Dirapikan
                 </span>
-                <p className="text-[36px] font-extrabold text-[#DC2626] leading-none tabular-nums">
+                <p className="text-[42px] font-extrabold text-[#DC2626] leading-none tabular-nums">
                   {stats.averageScoreBefore}
-                  <span className="text-[16px] font-bold text-[#991B1B]">
+                  <span className="text-[18px] font-bold text-[#991B1B]">
                     {" "}
                     / 100
                   </span>
                 </p>
-                <div className="h-3 rounded-full bg-white overflow-hidden">
+                <div className="h-3.5 rounded-full bg-white overflow-hidden">
                   <div
                     className="h-full rounded-full bg-[#DC2626]"
                     style={{
@@ -225,18 +300,18 @@ export function BpbdDashboardClient({
                 </div>
               </div>
 
-              <div className="p-4 rounded-[16px] bg-[#ECF7EE] border border-[#B7E0C0] space-y-2">
-                <span className="text-[14px] font-bold text-[#166534]">
+              <div className="p-5 rounded-[18px] bg-[#ECF7EE] border border-[#B7E0C0] space-y-2">
+                <span className="text-[15px] font-bold text-[#166534]">
                   Rata-Rata Skor Sesudah Dirapikan
                 </span>
-                <p className="text-[36px] font-extrabold text-[#166534] leading-none tabular-nums">
+                <p className="text-[42px] font-extrabold text-[#166534] leading-none tabular-nums">
                   {stats.averageScoreAfter}
-                  <span className="text-[16px] font-bold text-[#166534]">
+                  <span className="text-[18px] font-bold text-[#166534]">
                     {" "}
                     / 100
                   </span>
                 </p>
-                <div className="h-3 rounded-full bg-white overflow-hidden">
+                <div className="h-3.5 rounded-full bg-white overflow-hidden">
                   <div
                     className="h-full rounded-full bg-[#166534]"
                     style={{
@@ -247,7 +322,7 @@ export function BpbdDashboardClient({
               </div>
             </div>
 
-            <div className="space-y-3 pt-1">
+            <div className="space-y-3.5">
               {[
                 {
                   label: "Risiko Tinggi (Merah)",
@@ -267,14 +342,14 @@ export function BpbdDashboardClient({
               ].map((row) => {
                 const pct = Math.round((row.value / totalMonitored) * 100);
                 return (
-                  <div key={row.label} className="space-y-1">
-                    <div className="flex justify-between text-[14px] font-bold">
+                  <div key={row.label} className="space-y-1.5">
+                    <div className="flex justify-between text-[15px] font-bold">
                       <span className="text-[#1C1A27]">{row.label}</span>
                       <span className="text-[#474553] tabular-nums">
                         {row.value} rumah ({pct}%)
                       </span>
                     </div>
-                    <div className="h-2.5 rounded-full bg-[#EBE5F8] overflow-hidden">
+                    <div className="h-3 rounded-full bg-[#EBE5F8] overflow-hidden">
                       <div
                         className={`h-full rounded-full ${row.bar}`}
                         style={{
@@ -288,75 +363,17 @@ export function BpbdDashboardClient({
             </div>
           </div>
         </DashboardWidget>
-
-        {/* Ringkasan Alokasi Logistik Darurat */}
-        <DashboardWidget
-          title="Ringkasan Alokasi Logistik & CSR"
-          subtitle="Estimasi total alat bantu evakuasi untuk seluruh klaster RT/RW."
-          icon="inventory_2"
-          className="xl:col-span-5"
-        >
-          <div className="space-y-3">
-            <div className="p-4 rounded-[16px] bg-[#FBFBFB] border border-[#E4E2F2] flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <span className="w-10 h-10 rounded-[12px] bg-[#F1EEFF] text-[#4330AB] grid place-items-center">
-                  <MaterialIcon name="accessible" className="text-[22px]" />
-                </span>
-                <span className="font-bold text-[16px] text-[#1C1A27]">
-                  Kursi Roda Evakuasi
-                </span>
-              </div>
-              <span className="font-extrabold text-[22px] text-[#4330AB] tabular-nums">
-                {stats.assistiveEquipmentTotals.kursiRoda}
-              </span>
-            </div>
-
-            <div className="p-4 rounded-[16px] bg-[#FBFBFB] border border-[#E4E2F2] flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <span className="w-10 h-10 rounded-[12px] bg-[#FEF3C7] text-[#D97706] grid place-items-center">
-                  <MaterialIcon name="ramp_right" className="text-[22px]" />
-                </span>
-                <span className="font-bold text-[16px] text-[#1C1A27]">
-                  Papan Ramp Portabel
-                </span>
-              </div>
-              <span className="font-extrabold text-[22px] text-[#B45309] tabular-nums">
-                {stats.assistiveEquipmentTotals.papanRamp}
-              </span>
-            </div>
-
-            <div className="p-4 rounded-[16px] bg-[#FBFBFB] border border-[#E4E2F2] flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <span className="w-10 h-10 rounded-[12px] bg-[#ECF7EE] text-[#166534] grid place-items-center">
-                  <MaterialIcon name="groups" className="text-[22px]" />
-                </span>
-                <span className="font-bold text-[16px] text-[#1C1A27]">
-                  Personel Relawan Siaga
-                </span>
-              </div>
-              <span className="font-extrabold text-[22px] text-[#166534] tabular-nums">
-                {stats.assistiveEquipmentTotals.relawanEvakuasi}
-              </span>
-            </div>
-          </div>
-        </DashboardWidget>
-      </div>
-
-      {/* 4. Area Bawah Dashboard: Tabel Klaster RT/RW + Status Privasi Data */}
-      <div
-        id="klaster-rt"
-        className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start"
-      >
+      ) : (
+        /* section === "klaster" */
         <DashboardWidget
           title="Distribusi Kebutuhan per Klaster RT/RW"
-          subtitle="Rekap anonim per klaster wilayah untuk pengiriman bantuan darurat."
+          subtitle="Rekap anonim per klaster wilayah. Gunakan kotak pencarian di atas untuk memfilter kode RT/RW."
           icon="corporate_fare"
           headerAction={
             <span className="px-3 py-1 rounded-full bg-[#F1EEFF] text-[#4330AB] text-[14px] font-bold">
               {filteredClusters.length} klaster
             </span>
           }
-          className="xl:col-span-8"
         >
           {filteredClusters.length === 0 ? (
             <div className="rounded-[16px] border border-dashed border-[#C9C4D5] bg-[#FBFBFB] p-6 text-center text-[#474553]">
@@ -364,7 +381,7 @@ export function BpbdDashboardClient({
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse min-w-[600px]">
+              <table className="w-full text-left border-collapse min-w-[640px]">
                 <thead>
                   <tr className="border-b border-[#E4E2F2] text-[13px] font-bold uppercase text-[#474553]">
                     <th className="py-3 px-3">Wilayah RT/RW</th>
@@ -411,28 +428,7 @@ export function BpbdDashboardClient({
             </div>
           )}
         </DashboardWidget>
-
-        <DashboardWidget
-          title="Kepatuhan Privasi Wilayah"
-          subtitle="Standar Zero Individual Data Exposure untuk tingkat kota."
-          icon="verified_user"
-          className="xl:col-span-4"
-        >
-          <div className="space-y-3 text-[15px] text-[#474553]">
-            <div className="p-3.5 rounded-[14px] bg-[#ECF7EE] border border-[#B7E0C0] text-[#166534] font-bold">
-              0 NIK &bull; 0 Foto Kamar &bull; 0 Catatan Pribadi
-            </div>
-            <p>
-              Dasbor BPBD hanya menerima angka agregat per klaster RT/RW untuk
-              kebutuhan pengiriman alat bantu evakuasi dan koordinasi relawan.
-            </p>
-            <p className="text-[14px] text-[#474553]">
-              Standar perhitungan mengacu pada pedoman kesiapsiagaan keluarga
-              BNPB dan aksesibilitas jalur kursi roda 90 cm Kementerian PUPR.
-            </p>
-          </div>
-        </DashboardWidget>
-      </div>
+      )}
     </DashboardLayout>
   );
 }

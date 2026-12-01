@@ -1,0 +1,908 @@
+// app/warga/periksa/PeriksaClient.tsx
+"use client";
+
+import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  DashboardLayout,
+  type DashboardNavItem,
+} from "@/components/dashboard/DashboardLayout";
+import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
+import { MaterialIcon } from "@/components/dashboard/MaterialIcon";
+
+const MAX_FILE_BYTES = 12 * 1024 * 1024; // 12 MB
+const LOCAL_STORAGE_CACHE_KEY = "kawal_ai_household_offline_cache_v2";
+
+interface HouseholdContext {
+  id: string;
+  familyCode: string;
+  rtCode: string;
+  vulnerabilityType: string;
+  companionCount: number;
+  streetAddress?: string;
+}
+
+interface LocalPhoto {
+  file: File;
+  previewUrl: string;
+}
+
+interface FindingItem {
+  code: string;
+  zone: "KAMAR" | "TERAS";
+  label: string;
+  detail: string;
+  weight: number;
+  checked: boolean;
+}
+
+interface InspectionResult {
+  noteId: string;
+  score: number;
+  findings: FindingItem[];
+  saved: boolean;
+}
+
+interface PeriksaClientProps {
+  household: HouseholdContext | null;
+}
+
+function getScoreStatus(score: number) {
+  if (score >= 65) {
+    return {
+      label: "Perlu Segera Dirapikan",
+      icon: "warning",
+      boxClass: "bg-[#FEE2E2] border-[#DC2626] text-[#991B1B]",
+      scoreClass: "text-[#DC2626]",
+    };
+  }
+  if (score >= 35) {
+    return {
+      label: "Waspada",
+      icon: "info",
+      boxClass: "bg-[#FEF3C7] border-[#D97706] text-[#92400E]",
+      scoreClass: "text-[#B45309]",
+    };
+  }
+  return {
+    label: "Rumah Sudah Aman",
+    icon: "check_circle",
+    boxClass: "bg-[#ECF7EE] border-[#166534] text-[#166534]",
+    scoreClass: "text-[#166534]",
+  };
+}
+
+export function PeriksaClient({ household }: PeriksaClientProps) {
+  const router = useRouter();
+  const [isOnline, setIsOnline] = useState(true);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  // State foto lokal (tidak memicu pemeriksaan otomatis)
+  const [kamarPhoto, setKamarPhoto] = useState<LocalPhoto | null>(null);
+  const [terasPhoto, setTerasPhoto] = useState<LocalPhoto | null>(null);
+
+  // Validasi per zona & pesan galat
+  const [kamarError, setKamarError] = useState<string | null>(null);
+  const [terasError, setTerasError] = useState<string | null>(null);
+  const [missingZone, setMissingZone] = useState<"kamar" | "teras" | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  // Status pemeriksaan & hasil
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [result, setResult] = useState<InspectionResult | null>(null);
+  const [savingVerification, setSavingVerification] = useState(false);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+
+  // Refs untuk input file & scroll ke zona kosong
+  const zone1Ref = useRef<HTMLElement | null>(null);
+  const zone2Ref = useRef<HTMLElement | null>(null);
+  const kamarCameraRef = useRef<HTMLInputElement | null>(null);
+  const kamarGalleryRef = useRef<HTMLInputElement | null>(null);
+  const terasCameraRef = useRef<HTMLInputElement | null>(null);
+  const terasGalleryRef = useRef<HTMLInputElement | null>(null);
+
+  // Refs untuk memastikan revokeObjectURL dipanggil saat unmount
+  const kamarUrlRef = useRef<string | null>(null);
+  const terasUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const syncOnline = () => setIsOnline(navigator.onLine);
+    syncOnline();
+    window.addEventListener("online", syncOnline);
+    window.addEventListener("offline", syncOnline);
+    return () => {
+      window.removeEventListener("online", syncOnline);
+      window.removeEventListener("offline", syncOnline);
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (kamarUrlRef.current) URL.revokeObjectURL(kamarUrlRef.current);
+      if (terasUrlRef.current) URL.revokeObjectURL(terasUrlRef.current);
+    };
+  }, []);
+
+  const clearAllLocalPhotos = () => {
+    if (kamarUrlRef.current) {
+      URL.revokeObjectURL(kamarUrlRef.current);
+      kamarUrlRef.current = null;
+    }
+    if (terasUrlRef.current) {
+      URL.revokeObjectURL(terasUrlRef.current);
+      terasUrlRef.current = null;
+    }
+    setKamarPhoto(null);
+    setTerasPhoto(null);
+  };
+
+  const handleSelectFile = (
+    zone: "kamar" | "teras",
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    const setZoneErr = zone === "kamar" ? setKamarError : setTerasError;
+    setZoneErr(null);
+    setFormError(null);
+    if (missingZone === zone) setMissingZone(null);
+
+    if (!file.type || !file.type.startsWith("image/")) {
+      setZoneErr(
+        "Berkas yang dipilih bukan foto. Pilih gambar berformat JPG atau PNG."
+      );
+      return;
+    }
+
+    if (file.size > MAX_FILE_BYTES) {
+      setZoneErr(
+        "Ukuran foto terlalu besar (lebih dari 12 MB). Pilih foto yang lebih kecil atau ambil ulang."
+      );
+      return;
+    }
+
+    const nextUrl = URL.createObjectURL(file);
+    if (zone === "kamar") {
+      if (kamarUrlRef.current) URL.revokeObjectURL(kamarUrlRef.current);
+      kamarUrlRef.current = nextUrl;
+      setKamarPhoto({ file, previewUrl: nextUrl });
+    } else {
+      if (terasUrlRef.current) URL.revokeObjectURL(terasUrlRef.current);
+      terasUrlRef.current = nextUrl;
+      setTerasPhoto({ file, previewUrl: nextUrl });
+    }
+  };
+
+  const handleRemovePhoto = (zone: "kamar" | "teras") => {
+    if (zone === "kamar") {
+      if (kamarUrlRef.current) {
+        URL.revokeObjectURL(kamarUrlRef.current);
+        kamarUrlRef.current = null;
+      }
+      setKamarPhoto(null);
+      setKamarError(null);
+    } else {
+      if (terasUrlRef.current) {
+        URL.revokeObjectURL(terasUrlRef.current);
+        terasUrlRef.current = null;
+      }
+      setTerasPhoto(null);
+      setTerasError(null);
+    }
+    setFormError(null);
+  };
+
+  const photoCount = (kamarPhoto ? 1 : 0) + (terasPhoto ? 1 : 0);
+
+  const handleSubmitPhotos = async () => {
+    if (isSubmitting) return;
+    setFormError(null);
+
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const scrollBehavior: ScrollBehavior = prefersReduced ? "auto" : "smooth";
+
+    if (!kamarPhoto) {
+      setMissingZone("kamar");
+      setKamarError("Foto kamar tidur belum ada");
+      setFormError(
+        "Foto kamar tidur belum ada. Ambil atau pilih foto terlebih dahulu."
+      );
+      zone1Ref.current?.scrollIntoView({
+        behavior: scrollBehavior,
+        block: "center",
+      });
+      return;
+    }
+
+    if (!terasPhoto) {
+      setMissingZone("teras");
+      setTerasError("Foto teras belum ada");
+      setFormError(
+        "Foto teras belum ada. Ambil atau pilih foto terlebih dahulu."
+      );
+      zone2Ref.current?.scrollIntoView({
+        behavior: scrollBehavior,
+        block: "center",
+      });
+      return;
+    }
+
+    setMissingZone(null);
+    setKamarError(null);
+    setTerasError(null);
+    setIsSubmitting(true);
+
+    try {
+      const formData = new FormData();
+      formData.append("kamar_foto", kamarPhoto.file);
+      formData.append("teras_foto", terasPhoto.file);
+      if (household?.id) formData.append("household_id", household.id);
+      if (household?.familyCode) {
+        formData.append("family_code", household.familyCode);
+      }
+      if (household?.rtCode) formData.append("rt_code", household.rtCode);
+      if (household?.vulnerabilityType) {
+        formData.append("vulnerability_type", household.vulnerabilityType);
+      }
+      formData.append("companion_count", String(household?.companionCount ?? 1));
+
+      const res = await fetch("/api/periksa", {
+        method: "POST",
+        body: formData,
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        setFormError(
+          data?.error ||
+            "Pemeriksaan belum berhasil. Foto Anda masih ada di layar, silakan coba lagi."
+        );
+        setIsSubmitting(false);
+        return;
+      }
+
+      // Hapus seluruh pratinjau dan referensi foto segera setelah hasil diterima
+      clearAllLocalPhotos();
+
+      const findings: FindingItem[] = Array.isArray(data.findings)
+        ? data.findings.map(
+            (item: {
+              code: string;
+              zone: "KAMAR" | "TERAS";
+              label: string;
+              detail: string;
+              weight: number;
+            }) => ({
+              ...item,
+              checked: true,
+            })
+          )
+        : [];
+
+      setResult({
+        noteId: String(data.noteId || ""),
+        score: Number(data.score ?? 50),
+        findings,
+        saved: false,
+      });
+      setSaveMessage(null);
+    } catch {
+      setFormError(
+        "Koneksi terputus saat memeriksa foto. Foto Anda masih ada di layar, silakan ketuk Periksa Foto lagi."
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleToggleFinding = (index: number) => {
+    setResult((prev) => {
+      if (!prev) return prev;
+      const nextFindings = prev.findings.map((item, idx) =>
+        idx === index ? { ...item, checked: !item.checked } : item
+      );
+      const checkedCount = nextFindings.filter((f) => f.checked).length;
+      const baseScore =
+        household?.vulnerabilityType === "KURSI_RODA" ||
+        household?.vulnerabilityType === "BEDRIDDEN"
+          ? 36
+          : 20;
+      const nextScore = Math.min(
+        95,
+        Math.max(12, baseScore + checkedCount * 18)
+      );
+      return {
+        ...prev,
+        findings: nextFindings,
+        score: nextScore,
+        saved: false,
+      };
+    });
+    setSaveMessage(null);
+  };
+
+  const handleSaveVerification = async () => {
+    if (!result || savingVerification) return;
+    setSavingVerification(true);
+    setFormError(null);
+    setSaveMessage(null);
+
+    try {
+      const confirmedCount = result.findings.filter((f) => f.checked).length;
+      if (result.noteId) {
+        const res = await fetch("/api/notes", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            noteId: result.noteId,
+            scoreAfter: result.score,
+            isResolved: confirmedCount === 0,
+          }),
+        });
+        if (!res.ok) {
+          setFormError("Gagal menyimpan hasil verifikasi. Silakan coba lagi.");
+          setSavingVerification(false);
+          return;
+        }
+      }
+
+      setResult((prev) => (prev ? { ...prev, saved: true } : prev));
+      setSaveMessage(
+        "Hasil verifikasi sudah disimpan. Anda dapat melihat langkah perbaikan di menu Panduan."
+      );
+    } catch {
+      setFormError("Kendala koneksi saat menyimpan verifikasi.");
+    } finally {
+      setSavingVerification(false);
+    }
+  };
+
+  const handleRetake = () => {
+    clearAllLocalPhotos();
+    setResult(null);
+    setFormError(null);
+    setKamarError(null);
+    setTerasError(null);
+    setMissingZone(null);
+    setSaveMessage(null);
+  };
+
+  const handleLogout = async () => {
+    setLoggingOut(true);
+    try {
+      await fetch("/api/auth/warga-logout", { method: "POST" });
+      localStorage.removeItem(LOCAL_STORAGE_CACHE_KEY);
+    } catch {
+      // Ignore
+    }
+    router.push("/login");
+    router.refresh();
+  };
+
+  const navItems: DashboardNavItem[] = [
+    {
+      id: "overview",
+      label: "Ringkasan Rumah",
+      icon: "dashboard",
+      href: "/warga",
+      active: false,
+    },
+    {
+      id: "periksa",
+      label: "Periksa Rumah",
+      icon: "photo_camera",
+      href: "/warga/periksa",
+      active: true,
+    },
+    {
+      id: "panduan",
+      label: "Panduan 3 Langkah",
+      icon: "checklist",
+      href: "/warga/panduan",
+      active: false,
+    },
+    {
+      id: "catatan",
+      label: "Catatan Keluarga",
+      icon: "lock",
+      href: "/warga/catatan",
+      active: false,
+    },
+    {
+      id: "riwayat",
+      label: "Riwayat & Keamanan",
+      icon: "history",
+      href: "/warga/riwayat",
+      active: false,
+    },
+  ];
+
+  const userName = household?.familyCode
+    ? `Keluarga ${household.familyCode}`
+    : "Keluarga Siaga";
+  const scoreStatus = result ? getScoreStatus(result.score) : null;
+
+  return (
+    <DashboardLayout
+      navItems={navItems}
+      userName={userName}
+      userRoleLabel={`Warga • ${household?.rtCode || "RT05-RW02"}`}
+      userInitials="KW"
+      onLogout={handleLogout}
+      loggingOut={loggingOut}
+      statusPill={
+        isOnline ? (
+          <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#ECF7EE] border border-[#B7E0C0] text-[#166534] text-[14px] font-bold">
+            <MaterialIcon name="offline_pin" className="text-[18px]" />
+            <span>Siap tanpa sinyal</span>
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#FEF3C7] border border-[#D97706] text-[#92400E] text-[14px] font-bold">
+            <MaterialIcon name="wifi_off" className="text-[18px]" />
+            <span>Tanpa sinyal</span>
+          </span>
+        )
+      }
+      topBanner={
+        !isOnline ? (
+          <div
+            role="status"
+            className="bg-[#FEF3C7] border-t border-[#D97706] px-4 sm:px-6 lg:px-8 py-2.5"
+          >
+            <p className="text-[16px] font-bold text-[#92400E] flex items-center gap-2">
+              <MaterialIcon name="wifi_off" className="text-[20px] shrink-0" />
+              <span>
+                Internet sedang putus. Anda masih bisa memilih foto dan
+                mengirimnya saat sinyal kembali aktif.
+              </span>
+            </p>
+          </div>
+        ) : undefined
+      }
+    >
+      <div className="max-w-[780px] space-y-6 text-[18px] leading-[1.6]">
+        <DashboardHeader
+          title="Periksa Rumah Anda"
+          description="Ambil atau pilih foto kamar tidur dan area pintu keluar agar jalur evakuasi keluarga tetap aman."
+        />
+
+        {/* LAYAR HASIL & VERIFIKASI */}
+        {result && scoreStatus ? (
+          <div className="space-y-6">
+            <div
+              role="status"
+              className="p-4 rounded-[18px] bg-[#ECF7EE] border-2 border-[#166534] text-[#166534] font-bold text-[18px] flex items-center gap-3"
+            >
+              <MaterialIcon
+                name="check_circle"
+                className="text-[26px] shrink-0"
+              />
+              <span>Foto sudah dihapus</span>
+            </div>
+
+            <section
+              aria-labelledby="hasil-skor-heading"
+              className="bg-white rounded-[20px] border border-[#E4E2F2] p-6 space-y-4"
+            >
+              <h2
+                id="hasil-skor-heading"
+                className="text-[18px] font-bold text-[#474553]"
+              >
+                Hasil Pemeriksaan Rumah
+              </h2>
+
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-baseline gap-1.5">
+                  <span
+                    className={`text-[48px] font-extrabold leading-none tabular-nums ${scoreStatus.scoreClass}`}
+                  >
+                    {result.score}
+                  </span>
+                  <span className="text-[20px] font-bold text-[#474553]">
+                    / 100
+                  </span>
+                </div>
+
+                <span
+                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-full border-2 text-[18px] font-bold ${scoreStatus.boxClass}`}
+                >
+                  <MaterialIcon
+                    name={scoreStatus.icon}
+                    className="text-[24px]"
+                  />
+                  <span>{scoreStatus.label}</span>
+                </span>
+              </div>
+            </section>
+
+            <section
+              aria-labelledby="daftar-temuan-heading"
+              className="bg-white rounded-[20px] border border-[#E4E2F2] p-6 space-y-4"
+            >
+              <div className="space-y-1">
+                <h2
+                  id="daftar-temuan-heading"
+                  className="text-[22px] font-bold text-[#1C1A27]"
+                >
+                  Cek Ulang Temuan di Rumah Anda
+                </h2>
+                <p className="text-[18px] text-[#474553]">
+                  Biarkan tercentang jika benda atau kondisi ini memang ada di
+                  rumah. Lepas centang jika tidak sesuai.
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                {result.findings.map((item, idx) => (
+                  <label
+                    key={`${item.code}-${idx}`}
+                    className={`min-h-[76px] p-4 rounded-[16px] border-2 flex items-start gap-4 cursor-pointer focus-within:outline-[3px] focus-within:outline-[#A21CAD] focus-within:outline-offset-[2px] ${
+                      item.checked
+                        ? "border-[#4330AB] bg-[#F1EEFF]/60"
+                        : "border-[#E4E2F2] bg-[#FBFBFB]"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={item.checked}
+                      onChange={() => handleToggleFinding(idx)}
+                      className="sr-only"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className={`w-9 h-9 rounded-[10px] border-2 grid place-items-center shrink-0 mt-0.5 ${
+                        item.checked
+                          ? "bg-[#4330AB] border-[#4330AB] text-white"
+                          : "bg-white border-[#474553] text-transparent"
+                      }`}
+                    >
+                      <MaterialIcon name="check" className="text-[24px]" />
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <span className="inline-block text-[14px] font-bold text-[#4330AB] mb-0.5">
+                        {item.zone === "TERAS"
+                          ? "Teras, Pintu & Gang"
+                          : "Kamar Tidur"}
+                      </span>
+                      <span className="block text-[18px] font-bold text-[#1C1A27] leading-snug">
+                        {item.label}
+                      </span>
+                      {item.detail && item.detail !== item.label && (
+                        <span className="block text-[17px] text-[#474553] mt-1 leading-snug">
+                          {item.detail}
+                        </span>
+                      )}
+                    </div>
+                  </label>
+                ))}
+              </div>
+            </section>
+
+            {formError && (
+              <div
+                role="alert"
+                className="p-4 rounded-[16px] bg-[#FEE2E2] border-2 border-[#DC2626] text-[#991B1B] font-bold text-[18px]"
+              >
+                {formError}
+              </div>
+            )}
+
+            {saveMessage && (
+              <div
+                role="status"
+                className="p-4 rounded-[16px] bg-[#ECF7EE] border-2 border-[#166534] text-[#166534] font-bold text-[18px] space-y-3"
+              >
+                <p>{saveMessage}</p>
+                <Link
+                  href="/warga/panduan"
+                  className="inline-flex items-center justify-center min-h-[56px] px-6 rounded-full bg-[#166534] text-white font-bold text-[18px] focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[3px]"
+                >
+                  Buka Panduan Perbaikan
+                </Link>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={handleSaveVerification}
+                aria-disabled={savingVerification}
+                className="min-h-[56px] px-6 rounded-full bg-[#A21CAD] hover:bg-[#7E008A] text-white font-bold text-[18px] cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[3px]"
+              >
+                {savingVerification
+                  ? "Menyimpan Verifikasi…"
+                  : result.saved
+                  ? "Verifikasi Tersimpan"
+                  : "Simpan Verifikasi"}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleRetake}
+                className="min-h-[56px] px-6 rounded-full border-2 border-[#4330AB] bg-white hover:bg-[#F1EEFF] text-[#4330AB] font-bold text-[18px] cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[3px]"
+              >
+                Foto Ulang
+              </button>
+            </div>
+          </div>
+        ) : (
+          /* LAYAR UNGGAH 2 ZONA BERURUTAN */
+          <div className="space-y-6">
+            <input
+              ref={kamarCameraRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={(e) => handleSelectFile("kamar", e)}
+              className="sr-only"
+              aria-label="Ambil foto kamar tidur dengan kamera"
+            />
+            <input
+              ref={kamarGalleryRef}
+              type="file"
+              accept="image/*"
+              onChange={(e) => handleSelectFile("kamar", e)}
+              className="sr-only"
+              aria-label="Pilih foto kamar tidur dari galeri"
+            />
+            <input
+              ref={terasCameraRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={(e) => handleSelectFile("teras", e)}
+              className="sr-only"
+              aria-label="Ambil foto teras, pintu dan gang dengan kamera"
+            />
+            <input
+              ref={terasGalleryRef}
+              type="file"
+              accept="image/*"
+              onChange={(e) => handleSelectFile("teras", e)}
+              className="sr-only"
+              aria-label="Pilih foto teras, pintu dan gang dari galeri"
+            />
+
+            {/* ZONA 1: KAMAR TIDUR */}
+            <section
+              ref={zone1Ref}
+              aria-labelledby="zona-1-heading"
+              className={`bg-white rounded-[20px] border-2 p-5 sm:p-6 space-y-4 ${
+                missingZone === "kamar" || kamarError
+                  ? "border-[#DC2626]"
+                  : "border-[#E4E2F2]"
+              }`}
+            >
+              <div className="space-y-1">
+                <h2
+                  id="zona-1-heading"
+                  className="text-[22px] font-bold text-[#1C1A27]"
+                >
+                  1. Kamar Tidur
+                </h2>
+                <p className="text-[18px] text-[#474553]">
+                  Foto posisi tempat tidur, lemari tinggi, dan jalan menuju
+                  pintu kamar.
+                </p>
+              </div>
+
+              {kamarPhoto ? (
+                <div className="space-y-4">
+                  <div className="w-full aspect-[4/3] rounded-[16px] overflow-hidden border border-[#E4E2F2] bg-[#F1EEFF]">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={kamarPhoto.previewUrl}
+                      alt="Pratinjau foto Kamar Tidur yang akan diperiksa"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => kamarGalleryRef.current?.click()}
+                      className="min-h-[56px] px-5 rounded-full border-2 border-[#4330AB] bg-white hover:bg-[#F1EEFF] text-[#4330AB] font-bold text-[18px] inline-flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[3px]"
+                    >
+                      <MaterialIcon
+                        name="photo_library"
+                        className="text-[22px]"
+                      />
+                      <span>Ganti Foto</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRemovePhoto("kamar")}
+                      className="min-h-[56px] px-5 rounded-full border-2 border-[#DC2626] bg-white hover:bg-[#FEE2E2] text-[#991B1B] font-bold text-[18px] inline-flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[3px]"
+                    >
+                      <MaterialIcon name="delete" className="text-[22px]" />
+                      <span>Hapus Foto</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => kamarCameraRef.current?.click()}
+                    className="min-h-[56px] px-5 rounded-full bg-[#4330AB] hover:bg-[#312C68] text-white font-bold text-[18px] inline-flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[3px]"
+                  >
+                    <MaterialIcon name="photo_camera" className="text-[22px]" />
+                    <span>Ambil Foto</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => kamarGalleryRef.current?.click()}
+                    className="min-h-[56px] px-5 rounded-full border-2 border-[#4330AB] bg-white hover:bg-[#F1EEFF] text-[#4330AB] font-bold text-[18px] inline-flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[3px]"
+                  >
+                    <MaterialIcon
+                      name="photo_library"
+                      className="text-[22px]"
+                    />
+                    <span>Pilih dari Galeri</span>
+                  </button>
+                </div>
+              )}
+
+              {kamarError && (
+                <p
+                  role="alert"
+                  className="p-3.5 rounded-[14px] bg-[#FEE2E2] border border-[#DC2626] text-[#991B1B] font-bold text-[18px]"
+                >
+                  {kamarError}
+                </p>
+              )}
+            </section>
+
+            {/* ZONA 2: TERAS, PINTU & GANG */}
+            <section
+              ref={zone2Ref}
+              aria-labelledby="zona-2-heading"
+              className={`bg-white rounded-[20px] border-2 p-5 sm:p-6 space-y-4 ${
+                missingZone === "teras" || terasError
+                  ? "border-[#DC2626]"
+                  : "border-[#E4E2F2]"
+              }`}
+            >
+              <div className="space-y-1">
+                <h2
+                  id="zona-2-heading"
+                  className="text-[22px] font-bold text-[#1C1A27]"
+                >
+                  2. Teras, Pintu &amp; Gang
+                </h2>
+                <p className="text-[18px] text-[#474553]">
+                  Foto pintu keluar rumah, undakan teras, dan lebar jalan gang
+                  depan rumah.
+                </p>
+              </div>
+
+              {terasPhoto ? (
+                <div className="space-y-4">
+                  <div className="w-full aspect-[4/3] rounded-[16px] overflow-hidden border border-[#E4E2F2] bg-[#F1EEFF]">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={terasPhoto.previewUrl}
+                      alt="Pratinjau foto Teras, Pintu, dan Gang yang akan diperiksa"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => terasGalleryRef.current?.click()}
+                      className="min-h-[56px] px-5 rounded-full border-2 border-[#4330AB] bg-white hover:bg-[#F1EEFF] text-[#4330AB] font-bold text-[18px] inline-flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[3px]"
+                    >
+                      <MaterialIcon
+                        name="photo_library"
+                        className="text-[22px]"
+                      />
+                      <span>Ganti Foto</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRemovePhoto("teras")}
+                      className="min-h-[56px] px-5 rounded-full border-2 border-[#DC2626] bg-white hover:bg-[#FEE2E2] text-[#991B1B] font-bold text-[18px] inline-flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[3px]"
+                    >
+                      <MaterialIcon name="delete" className="text-[22px]" />
+                      <span>Hapus Foto</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => terasCameraRef.current?.click()}
+                    className="min-h-[56px] px-5 rounded-full bg-[#4330AB] hover:bg-[#312C68] text-white font-bold text-[18px] inline-flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[3px]"
+                  >
+                    <MaterialIcon name="photo_camera" className="text-[22px]" />
+                    <span>Ambil Foto</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => terasGalleryRef.current?.click()}
+                    className="min-h-[56px] px-5 rounded-full border-2 border-[#4330AB] bg-white hover:bg-[#F1EEFF] text-[#4330AB] font-bold text-[18px] inline-flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[3px]"
+                  >
+                    <MaterialIcon
+                      name="photo_library"
+                      className="text-[22px]"
+                    />
+                    <span>Pilih dari Galeri</span>
+                  </button>
+                </div>
+              )}
+
+              {terasError && (
+                <p
+                  role="alert"
+                  className="p-3.5 rounded-[14px] bg-[#FEE2E2] border border-[#DC2626] text-[#991B1B] font-bold text-[18px]"
+                >
+                  {terasError}
+                </p>
+              )}
+            </section>
+
+            {/* Penghitung Foto + Jaminan Privasi + Tombol Periksa Foto */}
+            <section className="bg-white rounded-[20px] border border-[#E4E2F2] p-5 sm:p-6 space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[18px] font-bold text-[#1C1A27]">
+                  Kelengkapan Foto
+                </span>
+                <span className="px-3.5 py-1 rounded-full bg-[#F1EEFF] text-[#4330AB] font-bold text-[18px] tabular-nums">
+                  {photoCount} dari 2 foto
+                </span>
+              </div>
+
+              <p className="p-4 rounded-[16px] bg-[#ECF7EE] border border-[#B7E0C0] text-[#166534] font-semibold text-[18px] flex items-start gap-2.5">
+                <MaterialIcon
+                  name="verified_user"
+                  className="text-[22px] shrink-0 mt-1"
+                />
+                <span>
+                  Foto hanya ada di HP Anda sampai Anda mengetuk Periksa Foto,
+                  lalu dihapus otomatis.
+                </span>
+              </p>
+
+              {formError && (
+                <div
+                  role="alert"
+                  className="p-4 rounded-[16px] bg-[#FEE2E2] border-2 border-[#DC2626] text-[#991B1B] font-bold text-[18px]"
+                >
+                  {formError}
+                </div>
+              )}
+
+              {isSubmitting && (
+                <p
+                  role="status"
+                  aria-live="polite"
+                  className="p-4 rounded-[16px] bg-[#F1EEFF] border border-[#4330AB] text-[#4330AB] font-bold text-[18px] text-center"
+                >
+                  Sedang memeriksa…
+                </p>
+              )}
+
+              <button
+                type="button"
+                onClick={handleSubmitPhotos}
+                aria-disabled={photoCount < 2 || isSubmitting}
+                className={`w-full min-h-[56px] px-6 rounded-full font-bold text-[18px] cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[3px] ${
+                  photoCount === 2 && !isSubmitting
+                    ? "bg-[#A21CAD] hover:bg-[#7E008A] text-white"
+                    : "bg-[#E4DFFF] text-[#4330AB]"
+                }`}
+              >
+                {isSubmitting ? "Sedang memeriksa…" : "Periksa Foto"}
+              </button>
+            </section>
+          </div>
+        )}
+      </div>
+    </DashboardLayout>
+  );
+}

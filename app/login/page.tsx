@@ -8,6 +8,7 @@ import {
   verifyToken,
 } from "@/lib/auth-security";
 import { LoginClient } from "./LoginClient";
+import { LoginSkeleton } from "@/components/ui/PageSkeletons";
 
 async function LoginSessionGate() {
   const cookieStore = await cookies();
@@ -25,7 +26,7 @@ async function LoginSessionGate() {
 
 export default function UnifiedLoginPage() {
   return (
-    <Suspense fallback={<LoginClient />}>
+    <Suspense fallback={<LoginSkeleton />}>
       <LoginSessionGate />
     </Suspense>
   );
