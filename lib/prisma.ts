@@ -3,6 +3,8 @@
 // Supports Street-Address Coordinates, RT Interactive Map Pin Persistence, & Kelurahan Report Links
 
 import crypto from "crypto";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "../src/generated/prisma/client";
 import {
   generateHighEntropyFamilyCode,
   hashSecret,
@@ -409,16 +411,12 @@ if (!globalForPrisma.inMemoryDb) {
   globalForPrisma.inMemoryDb = createSeedDatabase();
 }
 
-function getOptionalPrismaClient(): any | null {
+function getOptionalPrismaClient(): PrismaClient | null {
   if (!process.env.DATABASE_URL) return null;
   if (globalForPrisma.prismaClient !== undefined) {
     return globalForPrisma.prismaClient;
   }
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { PrismaPg } = require("@prisma/adapter-pg");
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { PrismaClient } = require("@prisma/client");
     const adapter = new PrismaPg({
       connectionString: process.env.DATABASE_URL,
     });
@@ -1671,8 +1669,19 @@ export const householdRepository = {
     areaCode = "KOTA-SBY"
   ): Promise<AggregatedBpbdStats> {
     const db = globalForPrisma.inMemoryDb;
-    let allHouseholds = Array.from(db.households.values());
-    let allNotes = Array.from(db.notes.values());
+    let allHouseholds: Pick<
+      HouseholdModel,
+      | "id"
+      | "rtCode"
+      | "vulnerabilityType"
+      | "companionCount"
+      | "latestScore"
+      | "publicLogisticsLabel"
+    >[] = Array.from(db.households.values());
+    let allNotes: Pick<
+      CaptureNoteModel,
+      "householdId" | "scoreBefore" | "scoreAfter" | "isResolved"
+    >[] = Array.from(db.notes.values());
 
     const prisma = getOptionalPrismaClient();
     if (prisma) {

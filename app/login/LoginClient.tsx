@@ -191,14 +191,15 @@ export function LoginClient() {
 
   return (
     <div
-      className="min-h-screen flex flex-col bg-[#FBFBFB] text-[#1C1A27] text-[18px] leading-[1.6]"
+      className="min-h-screen flex flex-col text-[#1C1A27] text-[18px] leading-[1.6]"
       style={{
         fontFamily: 'var(--font-atkinson), system-ui, sans-serif',
+        background: "linear-gradient(#ECE8FF 0%, #FBFBFB 240px, #FBFBFB 100%)",
       }}
     >
       {/* Header Solid tanpa backdrop-blur */}
       <header className="sticky top-0 z-40 bg-[#FBFBFB] border-b border-[#E4E2F2]">
-        <div className="max-w-[460px] mx-auto px-5 h-[76px] flex items-center justify-between gap-3">
+        <div className="max-w-[460px] lg:max-w-[1040px] mx-auto px-5 lg:px-6 h-[76px] flex items-center justify-between gap-3">
           <Link
             href="/"
             className="inline-flex items-center min-h-[48px] rounded-xl focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[3px]"
@@ -208,18 +209,86 @@ export function LoginClient() {
 
           <Link
             href="/register"
-            className="inline-flex items-center justify-center min-h-[48px] px-4 rounded-full border-2 border-[#4330AB] bg-white text-[#4330AB] font-bold text-[15px] hover:bg-[#F1EEFF] transition-colors shrink-0 focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[3px]"
+            className="inline-flex items-center justify-center min-h-[48px] px-5 rounded-full border-2 border-[#4330AB] bg-white text-[#4330AB] font-bold text-[15px] lg:text-[16px] hover:bg-[#F1EEFF] transition-colors shrink-0 focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[3px]"
           >
             Daftar Gratis
           </Link>
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-[420px] mx-auto px-5 py-8 sm:py-10 space-y-6">
-        <section
-          aria-labelledby="login-heading"
-          className="bg-white rounded-[24px] border border-[#E4E2F2] p-6 sm:p-7 shadow-[0_16px_36px_rgba(60,40,160,0.08)] space-y-6"
-        >
+      <main className="flex-1 w-full max-w-[420px] lg:max-w-[1040px] mx-auto px-5 lg:px-6 py-8 lg:py-12">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
+          {/* Panel Informasi Desktop (Tersembunyi di Mobile agar HP tetap 1 kolom ringkas) */}
+          <aside className="hidden lg:flex lg:col-span-5 flex-col gap-5 pt-2">
+            <span className="inline-flex items-center gap-1.5 self-start bg-[#ECF7EE] text-[#166534] border border-[#B7E0C0] rounded-full px-3.5 py-1 text-[14px] font-bold">
+              <MaterialIcon name="verified_user" className="text-[18px]" />
+              Gratis &amp; Tanpa NIK
+            </span>
+
+            <h2 className="text-[36px] font-bold leading-[1.15] tracking-[-0.02em] text-[#1C1A27]">
+              Satu Pintu untuk{" "}
+              <span className="text-[#5B4BC4]">Keluarga &amp; Relawan RT</span>
+            </h2>
+
+            <p className="text-[18px] text-[#474553]">
+              Masuk untuk melihat panduan aman rumah Anda, memperbarui progres
+              perbaikan, atau memantau kesiapsiagaan lingkungan.
+            </p>
+
+            <div className="space-y-4 pt-2">
+              <div className="flex items-start gap-3.5 p-4 rounded-[20px] bg-white border border-[#E4E2F2]">
+                <span className="w-11 h-11 rounded-full bg-[#E4DFFF] text-[#4330AB] grid place-items-center shrink-0">
+                  <MaterialIcon name="home" className="text-[22px]" />
+                </span>
+                <div>
+                  <p className="font-bold text-[17px] text-[#1C1A27]">
+                    Mudah untuk Lansia
+                  </p>
+                  <p className="text-[15px] text-[#474553]">
+                    Cukup pakai Kode Rumah atau Nomor HP tanpa email dan kata
+                    sandi rumit.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3.5 p-4 rounded-[20px] bg-white border border-[#E4E2F2]">
+                <span className="w-11 h-11 rounded-full bg-[#ECF7EE] text-[#166534] grid place-items-center shrink-0">
+                  <MaterialIcon name="offline_pin" className="text-[22px]" />
+                </span>
+                <div>
+                  <p className="font-bold text-[17px] text-[#1C1A27]">
+                    Siap Tanpa Sinyal
+                  </p>
+                  <p className="text-[15px] text-[#474553]">
+                    Panduan 3 langkah dan catatan keluarga tetap bisa dibuka
+                    saat internet putus.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3.5 p-4 rounded-[20px] bg-white border border-[#E4E2F2]">
+                <span className="w-11 h-11 rounded-full bg-[#ECF7EE] text-[#166534] grid place-items-center shrink-0">
+                  <MaterialIcon name="lock" className="text-[22px]" />
+                </span>
+                <div>
+                  <p className="font-bold text-[17px] text-[#1C1A27]">
+                    Privasi Terjaga
+                  </p>
+                  <p className="text-[15px] text-[#474553]">
+                    Foto kamar langsung dihapus otomatis dan catatan pribadi
+                    hanya untuk keluarga.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </aside>
+
+          {/* Kolom Form Login + Mode Demo Cepat */}
+          <div className="lg:col-span-7 w-full lg:max-w-[520px] lg:ml-auto space-y-6">
+            <section
+              aria-labelledby="login-heading"
+              className="bg-white rounded-[24px] border border-[#E4E2F2] p-6 sm:p-8 shadow-[0_16px_36px_rgba(60,40,160,0.08)] space-y-6"
+            >
           {/* Judul & Subteks */}
           <div className="space-y-1.5">
             <h1
@@ -427,12 +496,12 @@ export function LoginClient() {
             <span>Mode Demo Cepat</span>
           </div>
 
-          <div className="flex flex-col gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 gap-2.5">
             <button
               type="button"
               disabled={loading}
               onClick={() => handleQuickDemo("WARGA")}
-              className="w-full h-12 px-4 rounded-full border border-[#4330AB] bg-white hover:bg-[#F1EEFF] text-[#1C1A27] font-bold text-[16px] inline-flex items-center justify-between cursor-pointer transition-colors focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px]"
+              className="w-full h-12 px-4 rounded-full border border-[#4330AB] bg-white hover:bg-[#F1EEFF] text-[#1C1A27] font-bold text-[16px] inline-flex items-center justify-between gap-2 cursor-pointer transition-colors focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px]"
             >
               <span>Demo Warga</span>
               <span className="font-mono text-[#4330AB] text-[15px]">
@@ -444,7 +513,7 @@ export function LoginClient() {
               type="button"
               disabled={loading}
               onClick={() => handleQuickDemo("RT")}
-              className="w-full h-12 px-4 rounded-full border border-[#4330AB] bg-white hover:bg-[#F1EEFF] text-[#1C1A27] font-bold text-[16px] inline-flex items-center justify-between cursor-pointer transition-colors focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px]"
+              className="w-full h-12 px-4 rounded-full border border-[#4330AB] bg-white hover:bg-[#F1EEFF] text-[#1C1A27] font-bold text-[16px] inline-flex items-center justify-between gap-2 cursor-pointer transition-colors focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px]"
             >
               <span>Demo Admin RT</span>
               <span className="font-mono text-[#4330AB] text-[15px]">
@@ -456,7 +525,7 @@ export function LoginClient() {
               type="button"
               disabled={loading}
               onClick={() => handleQuickDemo("BPBD")}
-              className="w-full h-12 px-4 rounded-full border border-[#4330AB] bg-white hover:bg-[#F1EEFF] text-[#1C1A27] font-bold text-[16px] inline-flex items-center justify-between cursor-pointer transition-colors focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px]"
+              className="w-full h-12 px-4 rounded-full border border-[#4330AB] bg-white hover:bg-[#F1EEFF] text-[#1C1A27] font-bold text-[16px] inline-flex items-center justify-between gap-2 cursor-pointer transition-colors focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px]"
             >
               <span>Demo Admin BPBD</span>
               <span className="font-mono text-[#4330AB] text-[15px]">
@@ -465,6 +534,8 @@ export function LoginClient() {
             </button>
           </div>
         </section>
+          </div>
+        </div>
       </main>
     </div>
   );

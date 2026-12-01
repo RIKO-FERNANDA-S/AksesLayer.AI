@@ -19,6 +19,7 @@ const atkinson = Atkinson_Hyperlegible_Next({
   subsets: ["latin"],
   weight: ["400", "600", "700"],
   display: "swap",
+  adjustFontFallback: false,
 });
 
 export const metadata: Metadata = {
