@@ -69,7 +69,7 @@ export function MenuOverlay({ isOpen, onClose }: MenuOverlayProps) {
           id="navigation-drawer"
           role="dialog"
           aria-modal="true"
-          aria-label="Menu Navigasi Utama KAWAL.AI"
+          aria-label="Menu Navigasi Utama SIKAWAL"
           initial={{ opacity: 0, y: -32 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -32 }}
@@ -80,10 +80,10 @@ export function MenuOverlay({ isOpen, onClose }: MenuOverlayProps) {
           <div className="max-w-[1380px] w-full mx-auto flex items-center justify-between border-b-2 border-[#111827] pb-5">
             <div>
               <span className="font-black text-2xl tracking-tight text-[#111827]">
-                KAWAL<span className="text-[#B91C1C]">.AI</span>
+                SI<span className="text-[#B91C1C]">KAWAL</span>
               </span>
               <p className="text-[18px] text-[#374151] font-medium">
-                Navigasi Cepat Ramah Lansia &amp; Disabilitas
+                Sistem Kesiapsiagaan Warga Rentan &amp; Evakuasi Lokal
               </p>
             </div>
 
@@ -160,7 +160,7 @@ export function MenuOverlay({ isOpen, onClose }: MenuOverlayProps) {
                   Privasi Terjaga, Evakuasi Tepat Sasaran
                 </h3>
                 <p className="text-[18px] text-[#374151] leading-relaxed mt-3">
-                  KAWAL.AI tidak pernah menyebarkan diagnosis penyakit warga.
+                  SIKAWAL tidak pernah menyebarkan diagnosis penyakit warga.
                   Sistem menerjemahkan profil rumah menjadi instruksi tindakan
                   nyata bagi tim siaga RT:
                 </p>

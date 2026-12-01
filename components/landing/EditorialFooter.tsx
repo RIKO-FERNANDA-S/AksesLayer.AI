@@ -49,14 +49,14 @@ export function EditorialFooter() {
                 <ShieldAlert className="w-6 h-6" aria-hidden="true" />
               </span>
               <span className="font-black text-2xl tracking-tight text-white">
-                KAWAL<span className="text-[#FCA5A5]">.AI</span>
+                SI<span className="text-[#FCA5A5]">KAWAL</span>
               </span>
             </div>
             <p className="text-[18px] text-[#FAF9F6]/85 max-w-xl leading-relaxed">
-              Sistem Triase Kerentanan Spasial &amp; Evakuasi Bencana Inklusif.
+              Sistem Kesiapsiagaan Warga Rentan &amp; Evakuasi Lokal.
               Dirancang dengan standar keterbacaan tinggi (WCAG 2.1 AAA) untuk
               lansia, penyandang disabilitas, keluarga, dan relawan tanggap
-              darurat RT.
+              darurat RT &amp; Kelurahan.
             </p>
           </div>
 
@@ -71,11 +71,11 @@ export function EditorialFooter() {
 
           <div className="md:col-span-3 space-y-2 text-[18px]">
             <h3 className="font-bold text-white uppercase text-sm tracking-wider font-mono">
-              Akses Cepat (2 Role Utama)
+              Akses Cepat (3 Peran)
             </h3>
             <div>
               <Link
-                href="/sandbox"
+                href="/warga"
                 className="inline-block py-1 text-[#FAF9F6]/85 hover:text-white underline"
               >
                 Mode Warga (Audit Kamera)
@@ -83,10 +83,10 @@ export function EditorialFooter() {
             </div>
             <div>
               <Link
-                href="/sandbox"
+                href="/login"
                 className="inline-block py-1 text-[#FAF9F6]/85 hover:text-white underline"
               >
-                Mode Admin RT (Prioritas Evakuasi)
+                Portal Masuk RT &amp; BPBD
               </Link>
             </div>
           </div>
@@ -94,8 +94,8 @@ export function EditorialFooter() {
 
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-[16px] text-[#FAF9F6]/75">
           <span>
-            &copy; 2026 KAWAL.AI — Human-Centered Engineering for Inclusive
-            Disaster Triage.
+            &copy; 2026 SIKAWAL — Sistem Kesiapsiagaan Warga Rentan &amp;
+            Evakuasi Lokal.
           </span>
           <span className="font-mono">
             Kontras Tinggi #FAF9F6 / #111827 • Font Minimum 18px • Target Sentuh

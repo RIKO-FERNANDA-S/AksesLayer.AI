@@ -189,11 +189,13 @@ export function Hero() {
         <div className="mt-8 pt-7 border-t-2 border-[#111827]/15 grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
           {/* Subheadline (Ukuran dasar >= 18px-20px, Kontras >= 16:1) */}
           <div className="hero-subheadline lg:col-span-6">
-            <p className="text-[18px] sm:text-[20px] text-[#111827] leading-[1.65] font-medium">
-              Sistem triase kerentanan spasial berbasis kamera HP untuk
-              mendeteksi rintangan kamar tidur dan jalur kursi roda secara
+            <p className="text-[18px] sm:text-[20px] text-[#111827] leading-[1.65] font-semibold">
+              SIKAWAL — Sistem Kesiapsiagaan Warga Rentan &amp; Evakuasi Lokal.
+            </p>
+            <p className="text-[18px] text-[#374151] leading-[1.65] mt-1 font-medium">
+              Mendeteksi rintangan kamar tidur dan jalur kursi roda secara
               akurat, diverifikasi langsung oleh keluarga, serta terhubung ke
-              relawan &amp; Pengurus RT tanpa mengekspos rekam medis.
+              peta jalan Pengurus RT &amp; Kelurahan tanpa mengekspos rekam medis.
             </p>
           </div>
 
@@ -206,7 +208,7 @@ export function Hero() {
 
       {/* Bottom Preview Hero: 3 Kartu Pratinjau Visual di Bawah Hero */}
       <div
-        aria-label="Ringkasan visual kapabilitas utama KAWAL.AI"
+        aria-label="Ringkasan visual kapabilitas utama SIKAWAL"
         className="mt-10 sm:mt-12 pt-8 border-t-2 border-[#111827] grid grid-cols-1 md:grid-cols-3 gap-6"
       >
         {/* Kartu 1: Ringkasan Visual Zona 1 Kamar Tidur & Jalur Teras */}

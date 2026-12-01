@@ -44,6 +44,7 @@ import {
   Lock,
   LogOut,
   Building2,
+  MapPin,
 } from "lucide-react";
 
 const LOCAL_STORAGE_CACHE_KEY = "kawal_ai_household_offline_cache_v2";
@@ -98,6 +99,14 @@ export default function InclusiveMitigationApp() {
     "Keluarga Bpk. Sutrisno"
   );
   const [neighborhood, setNeighborhood] = useState<string>("RT05-RW02");
+  const [streetAddress, setStreetAddress] = useState<string>(
+    "Jl. Ketintang Baru Gang II No. 14"
+  );
+  const [gpsCoords, setGpsCoords] = useState<{
+    lat: number;
+    lng: number;
+  } | null>(null);
+  const [locatingGps, setLocatingGps] = useState<boolean>(false);
   const [initialFamilyNote, setInitialFamilyNote] = useState<string>("");
 
   // Zone 1: Kamar Tidur (Wajib) & Zone 2: Teras / Gang (Opsional)
@@ -167,6 +176,12 @@ export default function InclusiveMitigationApp() {
     ) => {
       setHouseholdId(hh.id);
       setFamilyCode(hh.familyCode);
+      if (hh.streetAddress) {
+        setStreetAddress(hh.streetAddress);
+      }
+      if (hh.rtCode) {
+        setNeighborhood(hh.rtCode);
+      }
       setHasPin(Boolean(hh.hasPin));
       setSessionVersion(hh.sessionVersion || 1);
       setCaptureNotes(notes);
@@ -282,10 +297,10 @@ export default function InclusiveMitigationApp() {
     const appOrigin =
       typeof window !== "undefined"
         ? window.location.origin
-        : "https://kawal.ai";
-    const shareMessage = `Assalamualaikum / Halo Keluarga, ini Kode Rumah KAWAL.AI untuk memantau catatan keselamatan kamar & jalur evakuasi orang tua kita:\n\nKode Rumah: ${familyCode}${
+        : "http://localhost:3000";
+    const shareMessage = `Assalamualaikum / Halo Keluarga, ini Kode Rumah SIKAWAL untuk memantau catatan keselamatan kamar & jalur evakuasi orang tua kita:\n\nKode Rumah: ${familyCode}${
       hasPin ? "\n(Dilindungi PIN 4 angka keluarga)" : ""
-    }\nBuka di: ${appOrigin}/sandbox`;
+    }\nBuka di: ${appOrigin}/warga`;
 
     try {
       await navigator.clipboard.writeText(shareMessage);
@@ -547,6 +562,41 @@ export default function InclusiveMitigationApp() {
     }
   };
 
+  const handleUseCurrentPhoneLocation = () => {
+    setErrorMsg(null);
+    if (!navigator?.geolocation) {
+      setErrorMsg(
+        "Fitur lokasi GPS tidak tersedia di browser ini. Anda tetap bisa mengisi alamat jalan/gang secara manual."
+      );
+      return;
+    }
+
+    setLocatingGps(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setGpsCoords({
+          lat: Number(pos.coords.latitude.toFixed(6)),
+          lng: Number(pos.coords.longitude.toFixed(6)),
+        });
+        setLocatingGps(false);
+        setSyncNotice(
+          `Lokasi HP berhasil ditandai (${pos.coords.latitude.toFixed(
+            5
+          )}, ${pos.coords.longitude.toFixed(
+            5
+          )}) untuk peta penjemputan Pengurus RT.`
+        );
+      },
+      () => {
+        setLocatingGps(false);
+        setErrorMsg(
+          "Izin lokasi GPS belum diaktifkan. Sistem otomatis menggunakan alamat jalan wilayah RT Anda."
+        );
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  };
+
   const handleLoadDemoPreset = () => {
     setErrorMsg(null);
     const sampleImageBase64 =
@@ -560,6 +610,7 @@ export default function InclusiveMitigationApp() {
     setHelpersCount(1);
     setResidentName("Keluarga Bpk. Sutrisno");
     setNeighborhood("RT05-RW02");
+    setStreetAddress("Jl. Ketintang Baru Gang II No. 14");
     setInitialFamilyNote(
       "Kursi roda lipat diletakkan di dekat pintu kamar depan."
     );
@@ -591,6 +642,9 @@ export default function InclusiveMitigationApp() {
           household_id: householdId,
           family_code: familyCode,
           user_note: initialFamilyNote || undefined,
+          street_address: streetAddress.trim() || undefined,
+          latitude: gpsCoords?.lat ?? undefined,
+          longitude: gpsCoords?.lng ?? undefined,
         }),
       });
 
@@ -746,14 +800,14 @@ export default function InclusiveMitigationApp() {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="font-black text-lg sm:text-xl tracking-tight text-[#151419]">
-                  KAWAL.AI &bull; Mode Warga &amp; Keluarga
+                  SIKAWAL &bull; Mode Warga &amp; Keluarga
                 </h1>
                 <span className="text-xs font-bold bg-[#16A34A] text-white px-2.5 py-0.5 rounded-sm">
                   TANPA LOGIN
                 </span>
               </div>
               <p className="text-sm text-[#6A7678]">
-                Catatan Hasil Foto &amp; Penasihat Keselamatan Rumah Pribadi
+                Sistem Kesiapsiagaan Warga Rentan &amp; Evakuasi Lokal
               </p>
             </div>
           </div>
@@ -1111,22 +1165,61 @@ export default function InclusiveMitigationApp() {
             </div>
           </div>
 
-          {/* Catatan Awal Keluarga (Opsional) */}
-          <div>
-            <label
-              htmlFor="input-initial-note"
-              className="block text-sm font-bold text-[#151419] mb-1.5"
-            >
-              Catatan Keluarga untuk Rumah Ini (Opsional)
-            </label>
-            <input
-              id="input-initial-note"
-              type="text"
-              value={initialFamilyNote}
-              onChange={(e) => setInitialFamilyNote(e.target.value)}
-              placeholder="Misal: Kursi roda lipat disimpan di dekat pintu teras, kunci cadangan tergantung di dinding..."
-              className="w-full min-h-[48px] text-base px-4 py-2.5 rounded-xl border border-[#262626] bg-[#FBFBFB] text-[#151419] focus:outline-none focus:ring-2 focus:ring-[#F56E0F]"
-            />
+          {/* Alamat Jalan / Gang & Tombol Lokasi HP (Untuk Peta Penjemputan RT) */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                <label
+                  htmlFor="input-street-address"
+                  className="block text-sm font-bold text-[#151419]"
+                >
+                  Alamat Jalan / Gang &amp; Nomor Rumah (Untuk Peta Evakuasi RT)
+                </label>
+                <button
+                  type="button"
+                  onClick={handleUseCurrentPhoneLocation}
+                  disabled={locatingGps}
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1 rounded-lg border border-[#262626] bg-[#FBFBFB] hover:bg-[#151419] text-[#151419] hover:text-white text-xs font-bold transition-colors cursor-pointer"
+                >
+                  <MapPin className="w-3.5 h-3.5 text-[#F56E0F]" />
+                  <span>
+                    {locatingGps
+                      ? "Mengambil GPS..."
+                      : "Pakai Lokasi HP Sekarang"}
+                  </span>
+                </button>
+              </div>
+              <input
+                id="input-street-address"
+                type="text"
+                value={streetAddress}
+                onChange={(e) => setStreetAddress(e.target.value)}
+                placeholder="Contoh: Jl. Melati Gang 2 No. 14"
+                className="w-full min-h-[48px] text-base px-4 py-2.5 rounded-xl border border-[#262626] bg-[#FBFBFB] text-[#151419] focus:outline-none focus:ring-2 focus:ring-[#F56E0F]"
+              />
+              {gpsCoords && (
+                <p className="text-xs font-bold text-[#16A34A] mt-1">
+                  ✓ Koordinat GPS HP aktif ({gpsCoords.lat}, {gpsCoords.lng})
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label
+                htmlFor="input-initial-note"
+                className="block text-sm font-bold text-[#151419] mb-1.5 lg:mt-3"
+              >
+                Catatan Keluarga untuk Rumah Ini (Opsional, Rahasia Keluarga)
+              </label>
+              <input
+                id="input-initial-note"
+                type="text"
+                value={initialFamilyNote}
+                onChange={(e) => setInitialFamilyNote(e.target.value)}
+                placeholder="Misal: Kursi roda lipat disimpan di dekat pintu teras..."
+                className="w-full min-h-[48px] text-base px-4 py-2.5 rounded-xl border border-[#262626] bg-[#FBFBFB] text-[#151419] focus:outline-none focus:ring-2 focus:ring-[#F56E0F]"
+              />
+            </div>
           </div>
 
           {/* Dual-Zone Camera / Upload Cards */}

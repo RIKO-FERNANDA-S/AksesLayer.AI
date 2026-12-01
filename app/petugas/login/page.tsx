@@ -83,11 +83,11 @@ export default function StaffLoginPage() {
             </Link>
             <div>
               <span className="font-black text-xl tracking-tight text-[#151419]">
-                KAWAL<span className="text-[#F56E0F]">.AI</span> &bull; Portal
+                SI<span className="text-[#F56E0F]">KAWAL</span> &bull; Portal
                 Resmi Petugas
               </span>
               <p className="text-sm text-[#6A7678]">
-                Akses Terbatas Pengurus RT &amp; Koordinasi Wilayah BPBD
+                Sistem Kesiapsiagaan Warga Rentan &amp; Evakuasi Lokal
               </p>
             </div>
           </div>
@@ -233,7 +233,7 @@ export default function StaffLoginPage() {
       </main>
 
       <footer className="border-t border-[#E4E4E7] py-4 px-5 text-center text-sm text-[#6A7678]">
-        KAWAL.AI &bull; Prinsip Privacy-by-Design: Petugas RT &amp; BPBD tidak
+        SIKAWAL &bull; Prinsip Privacy-by-Design: Petugas RT &amp; BPBD tidak
         pernah dapat melihat foto kamar atau catatan pribadi warga.
       </footer>
     </div>

@@ -4,22 +4,26 @@ import { prisma } from "../src/lib/prisma";
 import { hashSecret } from "../lib/auth-security";
 
 async function main() {
-  console.info("🌱 Memulai seeding database KAWAL.AI (Prisma v7 + 3-Role Access & Privacy)...");
+  console.info(
+    "🌱 Memulai seeding database SIKAWAL (Sistem Kesiapsiagaan Warga Rentan & Evakuasi Lokal)..."
+  );
 
   // 1. Seed 2 Official Accounts (RT05-RW02 & BPBD-SBY)
   await (prisma as any).officialAccount.upsert({
     where: { officialId: "RT05-RW02" },
     update: {
-      name: "Pengurus RT 05 / RW 02",
+      name: "Pengurus RT 05 / RW 02 Kel. Ketintang",
       role: "RT",
       areaCode: "RT05-RW02",
+      kelurahanCode: "KEL-KETINTANG",
       passwordHash: hashSecret("rt05aman"),
     },
     create: {
       officialId: "RT05-RW02",
-      name: "Pengurus RT 05 / RW 02",
+      name: "Pengurus RT 05 / RW 02 Kel. Ketintang",
       role: "RT",
       areaCode: "RT05-RW02",
+      kelurahanCode: "KEL-KETINTANG",
       passwordHash: hashSecret("rt05aman"),
     },
   });
@@ -30,6 +34,7 @@ async function main() {
       name: "BPBD Kota Surabaya",
       role: "BPBD",
       areaCode: "KOTA-SBY",
+      kelurahanCode: "KEL-KETINTANG",
       passwordHash: hashSecret("bpbdsby2026"),
     },
     create: {
@@ -37,15 +42,20 @@ async function main() {
       name: "BPBD Kota Surabaya",
       role: "BPBD",
       areaCode: "KOTA-SBY",
+      kelurahanCode: "KEL-KETINTANG",
       passwordHash: hashSecret("bpbdsby2026"),
     },
   });
 
-  // 2. Seed 4 Realistic Sample Households in RT05-RW02
+  // 2. Seed 4 Realistic Sample Households in RT05-RW02 (Kelurahan Ketintang, Surabaya)
   const sampleHouseholds = [
     {
       familyCode: "KWL-8X9P2",
       rtCode: "RT05-RW02",
+      kelurahanCode: "KEL-KETINTANG",
+      streetAddress: "Jl. Ketintang Baru Gang II No. 14",
+      latitude: -7.3132,
+      longitude: 112.7281,
       vulnerabilityType: "KURSI_RODA",
       companionCount: 0,
       latestScore: 86,
@@ -69,6 +79,10 @@ async function main() {
     {
       familyCode: "KWL-4M7K9",
       rtCode: "RT05-RW02",
+      kelurahanCode: "KEL-KETINTANG",
+      streetAddress: "Jl. Ketintang Madya Gang III No. 07",
+      latitude: -7.3141,
+      longitude: 112.7292,
       vulnerabilityType: "GANGGUAN_PENGLIHATAN",
       companionCount: 1,
       latestScore: 74,
@@ -92,6 +106,10 @@ async function main() {
     {
       familyCode: "KWL-3N6R5",
       rtCode: "RT05-RW02",
+      kelurahanCode: "KEL-KETINTANG",
+      streetAddress: "Jl. Ketintang Selatan Gang I No. 22",
+      latitude: -7.3128,
+      longitude: 112.7296,
       vulnerabilityType: "BEDRIDDEN",
       companionCount: 1,
       latestScore: 58,
@@ -115,6 +133,10 @@ async function main() {
     {
       familyCode: "KWL-9W2H4",
       rtCode: "RT05-RW02",
+      kelurahanCode: "KEL-KETINTANG",
+      streetAddress: "Jl. Ketintang Baru IV No. 09",
+      latitude: -7.3145,
+      longitude: 112.7277,
       vulnerabilityType: "LANSIA_MANDIRI",
       companionCount: 2,
       latestScore: 32,
@@ -142,6 +164,10 @@ async function main() {
       where: { familyCode: item.familyCode },
       update: {
         rtCode: item.rtCode,
+        kelurahanCode: item.kelurahanCode,
+        streetAddress: item.streetAddress,
+        latitude: item.latitude,
+        longitude: item.longitude,
         vulnerabilityType: item.vulnerabilityType,
         companionCount: item.companionCount,
         latestScore: item.latestScore,
@@ -150,6 +176,10 @@ async function main() {
       create: {
         familyCode: item.familyCode,
         rtCode: item.rtCode,
+        kelurahanCode: item.kelurahanCode,
+        streetAddress: item.streetAddress,
+        latitude: item.latitude,
+        longitude: item.longitude,
         vulnerabilityType: item.vulnerabilityType,
         companionCount: item.companionCount,
         latestScore: item.latestScore,
@@ -184,7 +214,7 @@ async function main() {
     }
   }
 
-  console.info("✅ Seeding database KAWAL.AI selesai!");
+  console.info("✅ Seeding database SIKAWAL selesai!");
 }
 
 main()

@@ -51,15 +51,15 @@ export function BpbdDashboardClient({
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="font-black text-xl text-[#151419]">
-                  Dasbor Analitik Wilayah &bull; {official.name}
+                  SIKAWAL &bull; {official.name}
                 </h1>
                 <span className="px-2.5 py-0.5 rounded bg-[#16A34A] text-white font-mono text-xs font-bold">
                   {official.areaCode}
                 </span>
               </div>
               <p className="text-sm text-[#6A7678]">
-                Statistik Agregat &amp; Anonim Tingkat Kota untuk Alokasi
-                Bantuan Alat Bantu &amp; Mitigasi
+                Sistem Kesiapsiagaan Warga Rentan &amp; Evakuasi Lokal &bull;
+                Statistik Agregat Tingkat Kota
               </p>
             </div>
           </div>

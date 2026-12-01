@@ -16,6 +16,7 @@ import {
   householdRepository,
   CaptureNoteModel,
 } from "@/lib/prisma";
+import { resolveHouseholdCoordinates } from "@/lib/geocoding";
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
@@ -393,14 +394,34 @@ export async function POST(req: Request) {
       household_id,
       family_code,
       user_note,
+      street_address,
+      latitude,
+      longitude,
     } = parseResult.data;
+
+    // Geocode alamat jalan warga jika dikirim
+    let resolvedLat: number | undefined = undefined;
+    let resolvedLng: number | undefined = undefined;
+    if (street_address || (typeof latitude === "number" && typeof longitude === "number")) {
+      const geo = await resolveHouseholdCoordinates({
+        streetAddress: street_address || "Jl. Ketintang Baru",
+        seedKey: family_code || household_id || "KWL-DEFAULT",
+        explicitLat: latitude,
+        explicitLng: longitude,
+      });
+      resolvedLat = geo.latitude;
+      resolvedLng = geo.longitude;
+    }
 
     // 1. Temukan atau buat Household (Zero-Friction Identity: Kode Rumah KWL-XXX)
     const vulnerabilityType = mapCategoryToVulnerabilityType(vulnerable_category);
     const household = await householdRepository.findOrCreateHousehold({
       familyCode: family_code || undefined,
       householdId: household_id || undefined,
-      rtCode: neighborhood_id || "RT-04",
+      rtCode: neighborhood_id || "RT05-RW02",
+      ...(street_address ? { streetAddress: street_address.trim() } : {}),
+      ...(resolvedLat !== undefined ? { latitude: resolvedLat } : {}),
+      ...(resolvedLng !== undefined ? { longitude: resolvedLng } : {}),
       vulnerabilityType,
       companionCount: healthy_helpers_count,
     });

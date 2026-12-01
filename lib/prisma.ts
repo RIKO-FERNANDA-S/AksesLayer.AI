@@ -1,11 +1,14 @@
 // lib/prisma.ts
-// Prisma Client Singleton + Graceful Fallback Store supporting 3-Role Privacy & Security Architecture
+// Prisma v7 Client Singleton + Graceful Fallback Store for SIKAWAL
+// Supports Street-Address Coordinates, RT Interactive Map Pin Persistence, & Kelurahan Report Links
 
+import crypto from "crypto";
 import {
   generateHighEntropyFamilyCode,
   hashSecret,
   maskFamilyCodeForRT,
 } from "./auth-security";
+import { computeDeterministicCoordinateFallback } from "./geocoding";
 
 export interface HouseholdModel {
   id: string;
@@ -14,6 +17,10 @@ export interface HouseholdModel {
   sessionVersion: number;
   publicLogisticsLabel: string;
   rtCode: string;
+  kelurahanCode: string;
+  streetAddress: string;
+  latitude: number | null;
+  longitude: number | null;
   vulnerabilityType: string;
   companionCount: number;
   latestScore: number;
@@ -50,7 +57,18 @@ export interface OfficialAccountModel {
   name: string;
   role: "RT" | "BPBD";
   areaCode: string;
+  kelurahanCode: string;
   passwordHash: string;
+  createdAt: string;
+}
+
+export interface KelurahanReportLinkModel {
+  id: string;
+  token: string;
+  kelurahanCode: string;
+  kelurahanName: string;
+  createdByOfficialId: string;
+  expiresAt: string;
   createdAt: string;
 }
 
@@ -61,13 +79,19 @@ export interface HouseholdWithRelations extends HouseholdModel {
 }
 
 /**
- * Sanitized Household projection for Admin RT Dashboard
- * NEVER includes aiObservationNote, userNote, or pinHash
+ * Sanitized Household projection for Admin RT Dashboard & Map
+ * Strictly exposes ONLY familyCode, maskedCode, streetAddress, latestScore,
+ * publicLogisticsLabel, coordinates, and operational status (NEVER aiObservationNote or userNote).
  */
 export interface SanitizedRtHouseholdItem {
   id: string;
+  familyCode: string;
   maskedCode: string;
   rtCode: string;
+  kelurahanCode: string;
+  streetAddress: string;
+  latitude: number;
+  longitude: number;
   vulnerabilityType: string;
   companionCount: number;
   latestScore: number;
@@ -77,9 +101,6 @@ export interface SanitizedRtHouseholdItem {
   updatedAt: string;
 }
 
-/**
- * Aggregated City-Wide Analytics for Admin BPBD Dashboard
- */
 export interface AggregatedBpbdStats {
   areaCode: string;
   totalHouseholdsMonitored: number;
@@ -93,6 +114,7 @@ export interface AggregatedBpbdStats {
   averageRiskReductionPercent: number;
   assistiveEquipmentTotals: {
     kursiRoda: number;
+    tandu: number;
     papanRamp: number;
     relawanEvakuasi: number;
   };
@@ -102,8 +124,45 @@ export interface AggregatedBpbdStats {
     highRiskCount: number;
     resolvedCount: number;
     kursiRodaNeeded: number;
+    tanduNeeded: number;
     papanRampNeeded: number;
     relawanNeeded: number;
+  }>;
+}
+
+export interface KelurahanReportData {
+  link: KelurahanReportLinkModel;
+  totalHouseholds: number;
+  riskBreakdown: {
+    tinggi: number;
+    sedang: number;
+    aman: number;
+  };
+  equipmentNeeds: {
+    kursiRoda: number;
+    tandu: number;
+    papanRamp: number;
+    relawanEvakuasi: number;
+  };
+  rtSummaryRows: Array<{
+    rtCode: string;
+    totalUnits: number;
+    highRiskUnits: number;
+    mediumRiskUnits: number;
+    resolvedUnits: number;
+    wheelchairs: number;
+    stretchers: number;
+    ramps: number;
+    volunteers: number;
+  }>;
+  anonymizedUnits: Array<{
+    unitCode: string;
+    rtCode: string;
+    streetArea: string;
+    riskLevel: "Tinggi" | "Sedang" | "Aman";
+    latestScore: number;
+    publicLogisticsLabel: string;
+    statusPerbaikan: string;
   }>;
 }
 
@@ -112,6 +171,7 @@ interface InMemoryDatabase {
   notes: Map<string, CaptureNoteModel>;
   advisories: Map<string, PersonalAdvisoryModel>;
   officialAccounts: Map<string, OfficialAccountModel>;
+  kelurahanLinks: Map<string, KelurahanReportLinkModel>;
 }
 
 const globalForPrisma = globalThis as unknown as {
@@ -122,16 +182,16 @@ const globalForPrisma = globalThis as unknown as {
 function createSeedDatabase(): InMemoryDatabase {
   const nowIso = "2026-11-30T08:00:00.000Z";
 
-  // 1. Seed 2 Official Accounts (RT05-RW02 & BPBD-SBY)
   const officialAccounts = new Map<string, OfficialAccountModel>([
     [
       "RT05-RW02",
       {
         id: "off_rt05_rw02",
         officialId: "RT05-RW02",
-        name: "Pengurus RT 05 / RW 02",
+        name: "Pengurus RT 05 / RW 02 Kel. Ketintang",
         role: "RT",
         areaCode: "RT05-RW02",
+        kelurahanCode: "KEL-KETINTANG",
         passwordHash: hashSecret("rt05aman"),
         createdAt: nowIso,
       },
@@ -144,13 +204,13 @@ function createSeedDatabase(): InMemoryDatabase {
         name: "BPBD Kota Surabaya",
         role: "BPBD",
         areaCode: "KOTA-SBY",
+        kelurahanCode: "KEL-KETINTANG",
         passwordHash: hashSecret("bpbdsby2026"),
         createdAt: nowIso,
       },
     ],
   ]);
 
-  // 2. Seed 4 Realistic Sample Households in RT05-RW02
   const sampleHouseholds: HouseholdModel[] = [
     {
       id: "hh_seed_1",
@@ -159,6 +219,10 @@ function createSeedDatabase(): InMemoryDatabase {
       sessionVersion: 1,
       publicLogisticsLabel: "Wajib 2 Relawan + 1 Kursi Roda & Papan Ramp",
       rtCode: "RT05-RW02",
+      kelurahanCode: "KEL-KETINTANG",
+      streetAddress: "Jl. Ketintang Baru Gang II No. 14",
+      latitude: -7.3132,
+      longitude: 112.7281,
       vulnerabilityType: "KURSI_RODA",
       companionCount: 0,
       latestScore: 86,
@@ -172,6 +236,10 @@ function createSeedDatabase(): InMemoryDatabase {
       sessionVersion: 1,
       publicLogisticsLabel: "Wajib 2 Relawan + Penutup Saluran Got Depan",
       rtCode: "RT05-RW02",
+      kelurahanCode: "KEL-KETINTANG",
+      streetAddress: "Jl. Ketintang Madya Gang III No. 07",
+      latitude: -7.3141,
+      longitude: 112.7292,
       vulnerabilityType: "GANGGUAN_PENGLIHATAN",
       companionCount: 1,
       latestScore: 74,
@@ -185,6 +253,10 @@ function createSeedDatabase(): InMemoryDatabase {
       sessionVersion: 1,
       publicLogisticsLabel: "Butuh 2 Relawan + 1 Tandu Evakuasi",
       rtCode: "RT05-RW02",
+      kelurahanCode: "KEL-KETINTANG",
+      streetAddress: "Jl. Ketintang Selatan Gang I No. 22",
+      latitude: -7.3128,
+      longitude: 112.7296,
       vulnerabilityType: "BEDRIDDEN",
       companionCount: 1,
       latestScore: 58,
@@ -198,6 +270,10 @@ function createSeedDatabase(): InMemoryDatabase {
       sessionVersion: 1,
       publicLogisticsLabel: "Sudah Dirapikan Mandiri (1 Relawan Pemandu)",
       rtCode: "RT05-RW02",
+      kelurahanCode: "KEL-KETINTANG",
+      streetAddress: "Jl. Ketintang Baru IV No. 09",
+      latitude: -7.3145,
+      longitude: 112.7277,
       vulnerabilityType: "LANSIA_MANDIRI",
       companionCount: 2,
       latestScore: 32,
@@ -318,11 +394,14 @@ function createSeedDatabase(): InMemoryDatabase {
     ],
   ]);
 
+  const kelurahanLinks = new Map<string, KelurahanReportLinkModel>();
+
   return {
     households,
     notes,
     advisories,
     officialAccounts,
+    kelurahanLinks,
   };
 }
 
@@ -445,7 +524,7 @@ export const householdRepository = {
           };
         }
       } catch {
-        // Fallback to in-memory
+        // Fallback
       }
     }
 
@@ -461,6 +540,10 @@ export const householdRepository = {
     familyCode?: string;
     householdId?: string;
     rtCode?: string;
+    kelurahanCode?: string;
+    streetAddress?: string;
+    latitude?: number | null;
+    longitude?: number | null;
     vulnerabilityType?: string;
     companionCount?: number;
     latestScore?: number;
@@ -498,12 +581,17 @@ export const householdRepository = {
         }
 
         if (existing) {
-          if (
+          const hasUpdates =
             params.vulnerabilityType !== undefined ||
             params.companionCount !== undefined ||
             params.latestScore !== undefined ||
-            params.publicLogisticsLabel !== undefined
-          ) {
+            params.publicLogisticsLabel !== undefined ||
+            params.streetAddress !== undefined ||
+            params.latitude !== undefined ||
+            params.longitude !== undefined ||
+            params.rtCode !== undefined;
+
+          if (hasUpdates) {
             existing = await prisma.household.update({
               where: { id: existing.id },
               data: {
@@ -517,6 +605,18 @@ export const householdRepository = {
                   ? { latestScore: params.latestScore }
                   : {}),
                 ...(params.rtCode ? { rtCode: params.rtCode } : {}),
+                ...(params.kelurahanCode
+                  ? { kelurahanCode: params.kelurahanCode }
+                  : {}),
+                ...(params.streetAddress
+                  ? { streetAddress: params.streetAddress }
+                  : {}),
+                ...(params.latitude !== undefined
+                  ? { latitude: params.latitude }
+                  : {}),
+                ...(params.longitude !== undefined
+                  ? { longitude: params.longitude }
+                  : {}),
                 ...(params.publicLogisticsLabel
                   ? { publicLogisticsLabel: params.publicLogisticsLabel }
                   : {}),
@@ -536,10 +636,19 @@ export const householdRepository = {
           };
         }
 
+        const codeToUse = normalizedCode || generateHighEntropyFamilyCode();
+        const fallbackCoords = computeDeterministicCoordinateFallback(
+          `${params.streetAddress || "Jl. Ketintang Baru"}::${codeToUse}`
+        );
+
         const created = await prisma.household.create({
           data: {
-            familyCode: normalizedCode || generateHighEntropyFamilyCode(),
+            familyCode: codeToUse,
             rtCode: params.rtCode || "RT05-RW02",
+            kelurahanCode: params.kelurahanCode || "KEL-KETINTANG",
+            streetAddress: params.streetAddress || "Jl. Ketintang Baru",
+            latitude: params.latitude ?? fallbackCoords.latitude,
+            longitude: params.longitude ?? fallbackCoords.longitude,
             vulnerabilityType: params.vulnerabilityType || "KURSI_RODA",
             companionCount: params.companionCount ?? 1,
             latestScore: params.latestScore ?? 0,
@@ -583,6 +692,10 @@ export const householdRepository = {
       ) {
         code = generateHighEntropyFamilyCode();
       }
+      const fallbackCoords = computeDeterministicCoordinateFallback(
+        `${params.streetAddress || "Jl. Ketintang Baru"}::${code}`
+      );
+
       target = {
         id: newId,
         familyCode: code,
@@ -595,6 +708,10 @@ export const householdRepository = {
             companionCount: params.companionCount ?? 1,
           }),
         rtCode: params.rtCode || "RT05-RW02",
+        kelurahanCode: params.kelurahanCode || "KEL-KETINTANG",
+        streetAddress: params.streetAddress || "Jl. Ketintang Baru",
+        latitude: params.latitude ?? fallbackCoords.latitude,
+        longitude: params.longitude ?? fallbackCoords.longitude,
         vulnerabilityType: params.vulnerabilityType || "KURSI_RODA",
         companionCount: params.companionCount ?? 1,
         latestScore: params.latestScore ?? 0,
@@ -606,6 +723,11 @@ export const householdRepository = {
       target = {
         ...target,
         rtCode: params.rtCode ?? target.rtCode,
+        kelurahanCode: params.kelurahanCode ?? target.kelurahanCode,
+        streetAddress: params.streetAddress ?? target.streetAddress,
+        latitude: params.latitude !== undefined ? params.latitude : target.latitude,
+        longitude:
+          params.longitude !== undefined ? params.longitude : target.longitude,
         vulnerabilityType: params.vulnerabilityType ?? target.vulnerabilityType,
         companionCount: params.companionCount ?? target.companionCount,
         latestScore: params.latestScore ?? target.latestScore,
@@ -617,6 +739,118 @@ export const householdRepository = {
     }
 
     return this.assembleHouseholdRelations(target);
+  },
+
+  async updateHouseholdLocation(params: {
+    householdId: string;
+    latitude: number;
+    longitude: number;
+    streetAddress?: string;
+  }): Promise<SanitizedRtHouseholdItem | null> {
+    const prisma = getOptionalPrismaClient();
+    const lat = Number(params.latitude.toFixed(6));
+    const lng = Number(params.longitude.toFixed(6));
+
+    if (prisma) {
+      try {
+        const updated = await prisma.household.update({
+          where: { id: params.householdId },
+          data: {
+            latitude: lat,
+            longitude: lng,
+            ...(params.streetAddress
+              ? { streetAddress: params.streetAddress.trim() }
+              : {}),
+          },
+          select: {
+            id: true,
+            familyCode: true,
+            rtCode: true,
+            kelurahanCode: true,
+            streetAddress: true,
+            latitude: true,
+            longitude: true,
+            vulnerabilityType: true,
+            companionCount: true,
+            latestScore: true,
+            publicLogisticsLabel: true,
+            updatedAt: true,
+            notes: {
+              select: { isResolved: true },
+            },
+          },
+        });
+
+        return {
+          id: updated.id,
+          familyCode: updated.familyCode,
+          maskedCode: maskFamilyCodeForRT(updated.familyCode),
+          rtCode: updated.rtCode,
+          kelurahanCode: updated.kelurahanCode,
+          streetAddress: updated.streetAddress,
+          latitude: updated.latitude ?? lat,
+          longitude: updated.longitude ?? lng,
+          vulnerabilityType: updated.vulnerabilityType,
+          companionCount: updated.companionCount,
+          latestScore: updated.latestScore,
+          riskLevel:
+            updated.latestScore >= 70
+              ? "Tinggi"
+              : updated.latestScore >= 45
+              ? "Sedang"
+              : "Aman",
+          publicLogisticsLabel: updated.publicLogisticsLabel,
+          hasResolvedNotes: Array.isArray(updated.notes)
+            ? updated.notes.some((n: any) => Boolean(n.isResolved))
+            : false,
+          updatedAt: new Date(updated.updatedAt).toISOString(),
+        };
+      } catch (err) {
+        console.warn("[Prisma Fallback] Update lokasi di memori:", err);
+      }
+    }
+
+    const db = globalForPrisma.inMemoryDb;
+    const hh = db.households.get(params.householdId);
+    if (!hh) return null;
+
+    const updatedHh: HouseholdModel = {
+      ...hh,
+      latitude: lat,
+      longitude: lng,
+      streetAddress: params.streetAddress
+        ? params.streetAddress.trim()
+        : hh.streetAddress,
+      updatedAt: new Date().toISOString(),
+    };
+    db.households.set(params.householdId, updatedHh);
+
+    const hhNotes = Array.from(db.notes.values()).filter(
+      (n) => n.householdId === updatedHh.id
+    );
+
+    return {
+      id: updatedHh.id,
+      familyCode: updatedHh.familyCode,
+      maskedCode: maskFamilyCodeForRT(updatedHh.familyCode),
+      rtCode: updatedHh.rtCode,
+      kelurahanCode: updatedHh.kelurahanCode,
+      streetAddress: updatedHh.streetAddress,
+      latitude: updatedHh.latitude ?? lat,
+      longitude: updatedHh.longitude ?? lng,
+      vulnerabilityType: updatedHh.vulnerabilityType,
+      companionCount: updatedHh.companionCount,
+      latestScore: updatedHh.latestScore,
+      riskLevel:
+        updatedHh.latestScore >= 70
+          ? "Tinggi"
+          : updatedHh.latestScore >= 45
+          ? "Sedang"
+          : "Aman",
+      publicLogisticsLabel: updatedHh.publicLogisticsLabel,
+      hasResolvedNotes: hhNotes.some((n) => n.isResolved),
+      updatedAt: updatedHh.updatedAt,
+    };
   },
 
   async setHouseholdPin(
@@ -978,10 +1212,14 @@ export const householdRepository = {
     name: string;
     role: "RT" | "BPBD";
     areaCode: string;
+    kelurahanCode?: string;
     passwordHash: string;
   }): Promise<OfficialAccountModel> {
     const cleanId = params.officialId.trim().toUpperCase();
     const cleanArea = params.areaCode.trim().toUpperCase();
+    const cleanKel = (params.kelurahanCode || "KEL-KETINTANG")
+      .trim()
+      .toUpperCase();
     const prisma = getOptionalPrismaClient();
 
     if (prisma) {
@@ -992,6 +1230,7 @@ export const householdRepository = {
             name: params.name,
             role: params.role,
             areaCode: cleanArea,
+            kelurahanCode: cleanKel,
             passwordHash: params.passwordHash,
           },
           create: {
@@ -999,6 +1238,7 @@ export const householdRepository = {
             name: params.name,
             role: params.role,
             areaCode: cleanArea,
+            kelurahanCode: cleanKel,
             passwordHash: params.passwordHash,
           },
         });
@@ -1015,6 +1255,7 @@ export const householdRepository = {
       name: params.name,
       role: params.role,
       areaCode: cleanArea,
+      kelurahanCode: cleanKel,
       passwordHash: params.passwordHash,
       createdAt: new Date().toISOString(),
     };
@@ -1023,8 +1264,9 @@ export const householdRepository = {
   },
 
   // ==========================================================================
-  // STRICT DATA BOUNDARY 1: ADMIN RT DASHBOARD QUERY
-  // Explicitly selects ONLY sanitized fields (never aiObservationNote, userNote, pinHash)
+  // STRICT DATA BOUNDARY 1: ADMIN RT DASHBOARD & MAP QUERY
+  // Exposes ONLY familyCode, streetAddress, latestScore, publicLogisticsLabel,
+  // and coordinates (NEVER aiObservationNote, userNote, or pinHash)
   // ==========================================================================
   async getSanitizedRtHouseholds(
     areaCode: string
@@ -1034,7 +1276,6 @@ export const householdRepository = {
 
     if (prisma) {
       try {
-        // Explicit Prisma select: aiObservationNote, userNote, and pinHash are NEVER fetched
         const rows = await prisma.household.findMany({
           where: { rtCode: cleanArea },
           orderBy: { latestScore: "desc" },
@@ -1042,6 +1283,10 @@ export const householdRepository = {
             id: true,
             familyCode: true,
             rtCode: true,
+            kelurahanCode: true,
+            streetAddress: true,
+            latitude: true,
+            longitude: true,
             vulnerabilityType: true,
             companionCount: true,
             latestScore: true,
@@ -1056,28 +1301,44 @@ export const householdRepository = {
         });
 
         if (rows && rows.length > 0) {
-          return rows.map((r: any) => ({
-            id: r.id,
-            maskedCode: maskFamilyCodeForRT(r.familyCode),
-            rtCode: r.rtCode,
-            vulnerabilityType: r.vulnerabilityType,
-            companionCount: r.companionCount,
-            latestScore: r.latestScore,
-            riskLevel:
-              r.latestScore >= 70
-                ? "Tinggi"
-                : r.latestScore >= 45
-                ? "Sedang"
-                : "Aman",
-            publicLogisticsLabel: r.publicLogisticsLabel,
-            hasResolvedNotes: Array.isArray(r.notes)
-              ? r.notes.some((n: any) => Boolean(n.isResolved))
-              : false,
-            updatedAt: new Date(r.updatedAt).toISOString(),
-          }));
+          return rows.map((r: any) => {
+            const fallback = computeDeterministicCoordinateFallback(
+              `${r.streetAddress}::${r.familyCode}`
+            );
+            return {
+              id: r.id,
+              familyCode: r.familyCode,
+              maskedCode: maskFamilyCodeForRT(r.familyCode),
+              rtCode: r.rtCode,
+              kelurahanCode: r.kelurahanCode || "KEL-KETINTANG",
+              streetAddress: r.streetAddress || "Jl. Ketintang Baru",
+              latitude:
+                typeof r.latitude === "number"
+                  ? r.latitude
+                  : fallback.latitude,
+              longitude:
+                typeof r.longitude === "number"
+                  ? r.longitude
+                  : fallback.longitude,
+              vulnerabilityType: r.vulnerabilityType,
+              companionCount: r.companionCount,
+              latestScore: r.latestScore,
+              riskLevel:
+                r.latestScore >= 70
+                  ? "Tinggi"
+                  : r.latestScore >= 45
+                  ? "Sedang"
+                  : "Aman",
+              publicLogisticsLabel: r.publicLogisticsLabel,
+              hasResolvedNotes: Array.isArray(r.notes)
+                ? r.notes.some((n: any) => Boolean(n.isResolved))
+                : false,
+              updatedAt: new Date(r.updatedAt).toISOString(),
+            };
+          });
         }
       } catch {
-        // Fallback to in-memory
+        // Fallback
       }
     }
 
@@ -1096,10 +1357,20 @@ export const householdRepository = {
       const hhNotes = Array.from(db.notes.values()).filter(
         (n) => n.householdId === h.id
       );
+      const fallback = computeDeterministicCoordinateFallback(
+        `${h.streetAddress}::${h.familyCode}`
+      );
       return {
         id: h.id,
+        familyCode: h.familyCode,
         maskedCode: maskFamilyCodeForRT(h.familyCode),
         rtCode: h.rtCode,
+        kelurahanCode: h.kelurahanCode || "KEL-KETINTANG",
+        streetAddress: h.streetAddress || "Jl. Ketintang Baru",
+        latitude:
+          typeof h.latitude === "number" ? h.latitude : fallback.latitude,
+        longitude:
+          typeof h.longitude === "number" ? h.longitude : fallback.longitude,
         vulnerabilityType: h.vulnerabilityType,
         companionCount: h.companionCount,
         latestScore: h.latestScore,
@@ -1117,8 +1388,284 @@ export const householdRepository = {
   },
 
   // ==========================================================================
+  // KELURAHAN WHATSAPP REPORT LINK (7-Day Token & Anonymized Cross-RT Summary)
+  // ==========================================================================
+  async createKelurahanReportLink(params: {
+    kelurahanCode: string;
+    kelurahanName: string;
+    createdByOfficialId: string;
+    expiresInDays?: number;
+  }): Promise<KelurahanReportLinkModel> {
+    const token = `kel_${crypto.randomBytes(12).toString("hex")}`;
+    const days = params.expiresInDays ?? 7;
+    const expiresAtDate = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+    const prisma = getOptionalPrismaClient();
+
+    if (prisma) {
+      try {
+        const created = await prisma.kelurahanReportLink.create({
+          data: {
+            token,
+            kelurahanCode: params.kelurahanCode,
+            kelurahanName: params.kelurahanName,
+            createdByOfficialId: params.createdByOfficialId,
+            expiresAt: expiresAtDate,
+          },
+        });
+        return {
+          ...JSON.parse(JSON.stringify(created)),
+          expiresAt: new Date(created.expiresAt).toISOString(),
+          createdAt: new Date(created.createdAt).toISOString(),
+        };
+      } catch (err) {
+        console.warn("[Prisma Fallback] Menyimpan token laporan kelurahan di memori:", err);
+      }
+    }
+
+    const db = globalForPrisma.inMemoryDb;
+    const record: KelurahanReportLinkModel = {
+      id: generateCuid("kellink"),
+      token,
+      kelurahanCode: params.kelurahanCode,
+      kelurahanName: params.kelurahanName,
+      createdByOfficialId: params.createdByOfficialId,
+      expiresAt: expiresAtDate.toISOString(),
+      createdAt: new Date().toISOString(),
+    };
+    db.kelurahanLinks.set(token, record);
+    return record;
+  },
+
+  async getKelurahanReportByToken(
+    token: string
+  ): Promise<
+    | { status: "NOT_FOUND" }
+    | { status: "EXPIRED"; link: KelurahanReportLinkModel }
+    | { status: "VALID"; report: KelurahanReportData }
+  > {
+    const cleanToken = token.trim();
+    const prisma = getOptionalPrismaClient();
+    let linkRecord: KelurahanReportLinkModel | null = null;
+
+    if (prisma) {
+      try {
+        const found = await prisma.kelurahanReportLink.findUnique({
+          where: { token: cleanToken },
+        });
+        if (found) {
+          linkRecord = {
+            ...JSON.parse(JSON.stringify(found)),
+            expiresAt: new Date(found.expiresAt).toISOString(),
+            createdAt: new Date(found.createdAt).toISOString(),
+          };
+        }
+      } catch {
+        // Fallback
+      }
+    }
+
+    if (!linkRecord) {
+      linkRecord = globalForPrisma.inMemoryDb.kelurahanLinks.get(cleanToken) || null;
+    }
+
+    if (!linkRecord) {
+      return { status: "NOT_FOUND" };
+    }
+
+    if (new Date(linkRecord.expiresAt).getTime() < Date.now()) {
+      return { status: "EXPIRED", link: linkRecord };
+    }
+
+    // Ambil seluruh rumah di kelurahan tersebut (hanya field anonim operasional!)
+    let rawHouseholds: Array<{
+      id: string;
+      familyCode: string;
+      rtCode: string;
+      streetAddress: string;
+      vulnerabilityType: string;
+      latestScore: number;
+      publicLogisticsLabel: string;
+      hasResolved: boolean;
+    }> = [];
+
+    if (prisma) {
+      try {
+        const dbRows = await prisma.household.findMany({
+          where: { kelurahanCode: linkRecord.kelurahanCode },
+          orderBy: { latestScore: "desc" },
+          select: {
+            id: true,
+            familyCode: true,
+            rtCode: true,
+            streetAddress: true,
+            vulnerabilityType: true,
+            latestScore: true,
+            publicLogisticsLabel: true,
+            notes: {
+              select: { isResolved: true },
+            },
+          },
+        });
+        if (dbRows.length > 0) {
+          rawHouseholds = dbRows.map((r: any) => ({
+            id: r.id,
+            familyCode: r.familyCode,
+            rtCode: r.rtCode,
+            streetAddress: r.streetAddress || "Jl. Ketintang Baru",
+            vulnerabilityType: r.vulnerabilityType,
+            latestScore: r.latestScore,
+            publicLogisticsLabel: r.publicLogisticsLabel,
+            hasResolved: Array.isArray(r.notes)
+              ? r.notes.some((n: any) => Boolean(n.isResolved))
+              : false,
+          }));
+        }
+      } catch {
+        // Fallback
+      }
+    }
+
+    if (rawHouseholds.length === 0) {
+      const db = globalForPrisma.inMemoryDb;
+      rawHouseholds = Array.from(db.households.values())
+        .filter((h) => h.kelurahanCode === linkRecord!.kelurahanCode)
+        .sort((a, b) => b.latestScore - a.latestScore)
+        .map((h) => {
+          const notes = Array.from(db.notes.values()).filter(
+            (n) => n.householdId === h.id
+          );
+          return {
+            id: h.id,
+            familyCode: h.familyCode,
+            rtCode: h.rtCode,
+            streetAddress: h.streetAddress || "Jl. Ketintang Baru",
+            vulnerabilityType: h.vulnerabilityType,
+            latestScore: h.latestScore,
+            publicLogisticsLabel: h.publicLogisticsLabel,
+            hasResolved: notes.some((n) => n.isResolved),
+          };
+        });
+    }
+
+    let kursiRoda = 0;
+    let tandu = 0;
+    let papanRamp = 0;
+    let relawanEvakuasi = 0;
+
+    const rtMap = new Map<
+      string,
+      {
+        rtCode: string;
+        totalUnits: number;
+        highRiskUnits: number;
+        mediumRiskUnits: number;
+        resolvedUnits: number;
+        wheelchairs: number;
+        stretchers: number;
+        ramps: number;
+        volunteers: number;
+      }
+    >();
+
+    for (const h of rawHouseholds) {
+      const entry = rtMap.get(h.rtCode) || {
+        rtCode: h.rtCode,
+        totalUnits: 0,
+        highRiskUnits: 0,
+        mediumRiskUnits: 0,
+        resolvedUnits: 0,
+        wheelchairs: 0,
+        stretchers: 0,
+        ramps: 0,
+        volunteers: 0,
+      };
+
+      entry.totalUnits += 1;
+      if (h.latestScore >= 70) entry.highRiskUnits += 1;
+      else if (h.latestScore >= 45) entry.mediumRiskUnits += 1;
+
+      if (h.hasResolved || h.latestScore < 45) {
+        entry.resolvedUnits += 1;
+      }
+
+      const vUpper = h.vulnerabilityType.toUpperCase();
+      const labelLower = h.publicLogisticsLabel.toLowerCase();
+
+      const needWheelchair =
+        vUpper.includes("KURSI_RODA") || labelLower.includes("kursi roda");
+      const needStretcher =
+        vUpper.includes("BEDRIDDEN") || labelLower.includes("tandu");
+      const needRamp = needWheelchair || labelLower.includes("ramp");
+      const relawanCount = h.latestScore >= 50 ? 2 : 1;
+
+      if (needWheelchair) {
+        kursiRoda += 1;
+        entry.wheelchairs += 1;
+      }
+      if (needStretcher) {
+        tandu += 1;
+        entry.stretchers += 1;
+      }
+      if (needRamp) {
+        papanRamp += 1;
+        entry.ramps += 1;
+      }
+      relawanEvakuasi += relawanCount;
+      entry.volunteers += relawanCount;
+
+      rtMap.set(h.rtCode, entry);
+    }
+
+    const anonymizedUnits = rawHouseholds.map((h) => {
+      // Samarkan nomor rumah spesifik untuk laporan lintas-RT tingkat Kelurahan
+      const cleanStreet = h.streetAddress.replace(/No\.\s*\S+/gi, "Blok RT").trim();
+      const riskLevel: "Tinggi" | "Sedang" | "Aman" =
+        h.latestScore >= 70
+          ? "Tinggi"
+          : h.latestScore >= 45
+          ? "Sedang"
+          : "Aman";
+
+      return {
+        unitCode: maskFamilyCodeForRT(h.familyCode),
+        rtCode: h.rtCode,
+        streetArea: cleanStreet,
+        riskLevel,
+        latestScore: h.latestScore,
+        publicLogisticsLabel: h.publicLogisticsLabel,
+        statusPerbaikan:
+          h.hasResolved || h.latestScore < 45
+            ? "Sudah Dirapikan"
+            : "Perlu Pendampingan",
+      };
+    });
+
+    return {
+      status: "VALID",
+      report: {
+        link: linkRecord,
+        totalHouseholds: rawHouseholds.length,
+        riskBreakdown: {
+          tinggi: rawHouseholds.filter((h) => h.latestScore >= 70).length,
+          sedang: rawHouseholds.filter(
+            (h) => h.latestScore >= 45 && h.latestScore < 70
+          ).length,
+          aman: rawHouseholds.filter((h) => h.latestScore < 45).length,
+        },
+        equipmentNeeds: {
+          kursiRoda,
+          tandu,
+          papanRamp,
+          relawanEvakuasi,
+        },
+        rtSummaryRows: Array.from(rtMap.values()),
+        anonymizedUnits,
+      },
+    };
+  },
+
+  // ==========================================================================
   // STRICT DATA BOUNDARY 2: ADMIN BPBD AGGREGATED ANONYMIZED ANALYTICS
-  // Returns ONLY city/regional statistics, never individual notes or family codes
   // ==========================================================================
   async getAggregatedBpbdStats(
     areaCode = "KOTA-SBY"
@@ -1153,7 +1700,7 @@ export const householdRepository = {
           allNotes = dbNotes;
         }
       } catch {
-        // Fallback to in-memory
+        // Fallback
       }
     }
 
@@ -1196,6 +1743,7 @@ export const householdRepository = {
         : 0;
 
     let kursiRoda = 0;
+    let tandu = 0;
     let papanRamp = 0;
     let relawanEvakuasi = 0;
 
@@ -1207,6 +1755,7 @@ export const householdRepository = {
         highRiskCount: number;
         resolvedCount: number;
         kursiRodaNeeded: number;
+        tanduNeeded: number;
         papanRampNeeded: number;
         relawanNeeded: number;
       }
@@ -1220,6 +1769,7 @@ export const householdRepository = {
         highRiskCount: 0,
         resolvedCount: 0,
         kursiRodaNeeded: 0,
+        tanduNeeded: 0,
         papanRampNeeded: 0,
         relawanNeeded: 0,
       };
@@ -1235,6 +1785,9 @@ export const householdRepository = {
       const needWheelchair =
         h.vulnerabilityType.includes("KURSI_RODA") ||
         h.publicLogisticsLabel.toLowerCase().includes("kursi roda");
+      const needStretcher =
+        h.vulnerabilityType.includes("BEDRIDDEN") ||
+        h.publicLogisticsLabel.toLowerCase().includes("tandu");
       const needRamp =
         needWheelchair ||
         h.publicLogisticsLabel.toLowerCase().includes("ramp");
@@ -1243,6 +1796,10 @@ export const householdRepository = {
       if (needWheelchair) {
         kursiRoda += 1;
         cluster.kursiRodaNeeded += 1;
+      }
+      if (needStretcher) {
+        tandu += 1;
+        cluster.tanduNeeded += 1;
       }
       if (needRamp) {
         papanRamp += 1;
@@ -1263,6 +1820,7 @@ export const householdRepository = {
       averageRiskReductionPercent,
       assistiveEquipmentTotals: {
         kursiRoda,
+        tandu,
         papanRamp,
         relawanEvakuasi,
       },

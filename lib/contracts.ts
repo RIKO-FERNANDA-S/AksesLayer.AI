@@ -81,6 +81,9 @@ export const AuditRequestSchema = z.object({
   household_id: z.string().optional().nullable(),
   family_code: z.string().optional().nullable(),
   user_note: z.string().optional().nullable(),
+  street_address: z.string().optional().nullable(),
+  latitude: z.number().optional().nullable(),
+  longitude: z.number().optional().nullable(),
 });
 export type AuditRequest = z.infer<typeof AuditRequestSchema>;
 

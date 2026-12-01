@@ -14,7 +14,7 @@ interface AccessibleSuspenseFallbackProps {
  * - Tanpa gradasi, tanpa glassmorphism, tanpa animasi mencolok
  */
 export function AccessibleSuspenseFallback({
-  title = "KAWAL.AI",
+  title = "SIKAWAL",
   message,
 }: AccessibleSuspenseFallbackProps) {
   return (
@@ -34,7 +34,7 @@ export function AccessibleSuspenseFallback({
                 {title}
               </span>
               <span className="text-sm text-[#6A7678] block">
-                KAWAL.AI &bull; Mitigasi Bencana Inklusif
+                SIKAWAL &bull; Sistem Kesiapsiagaan Warga Rentan &amp; Evakuasi Lokal
               </span>
             </div>
           </div>

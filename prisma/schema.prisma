@@ -14,6 +14,10 @@ model Household {
   sessionVersion       Int                @default(1)
   publicLogisticsLabel String             @default("Perlu pendampingan standar")
   rtCode               String             @default("RT05-RW02")
+  kelurahanCode        String             @default("KEL-KETINTANG")
+  streetAddress        String             @default("Jl. Ketintang Baru")
+  latitude             Float?
+  longitude            Float?
   vulnerabilityType    String
   companionCount       Int                @default(1)
   latestScore          Int                @default(0)
@@ -50,11 +54,22 @@ model PersonalAdvisory {
 }
 
 model OfficialAccount {
-  id           String   @id @default(cuid())
-  officialId   String   @unique
-  name         String
-  role         String   // "RT" | "BPBD"
-  areaCode     String
-  passwordHash String
-  createdAt    DateTime @default(now())
+  id            String   @id @default(cuid())
+  officialId    String   @unique
+  name          String
+  role          String   // "RT" | "BPBD"
+  areaCode      String
+  kelurahanCode String   @default("KEL-KETINTANG")
+  passwordHash  String
+  createdAt     DateTime @default(now())
+}
+
+model KelurahanReportLink {
+  id                  String   @id @default(cuid())
+  token               String   @unique
+  kelurahanCode       String
+  kelurahanName       String
+  createdByOfficialId String
+  expiresAt           DateTime
+  createdAt           DateTime @default(now())
 }

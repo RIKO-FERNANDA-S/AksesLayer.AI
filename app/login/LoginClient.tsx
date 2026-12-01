@@ -1,0 +1,471 @@
+// app/login/LoginClient.tsx
+"use client";
+
+import React, { useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { SikawalLogo } from "@/components/ui/SikawalLogo";
+
+type LoginTab = "WARGA" | "PETUGAS";
+
+const LOCAL_STORAGE_CACHE_KEY = "kawal_ai_household_offline_cache_v2";
+
+function MaterialIcon({
+  name,
+  className = "",
+}: {
+  name: string;
+  className?: string;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`inline-block align-middle leading-none select-none ${className}`}
+      style={{
+        fontFamily: '"Material Symbols Outlined"',
+        fontWeight: 400,
+        fontStyle: "normal",
+        fontFeatureSettings: '"liga"',
+      }}
+    >
+      {name}
+    </span>
+  );
+}
+
+export function LoginClient() {
+  const router = useRouter();
+  const [activeTab, setActiveTab] = useState<LoginTab>("WARGA");
+
+  // Tab 1: Warga / Keluarga
+  const [wargaIdentifier, setWargaIdentifier] = useState("");
+  const [pin, setPin] = useState("");
+  const [showPin, setShowPin] = useState(false);
+
+  // Tab 2: Petugas RT / BPBD
+  const [officialId, setOfficialId] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const handleSelectTab = (tab: LoginTab) => {
+    setActiveTab(tab);
+    setErrorMsg(null);
+  };
+
+  const executeLogin = async (
+    payload:
+      | { role: "WARGA"; familyCode: string; pin?: string }
+      | { role: "PETUGAS"; officialId: string; password: string }
+  ) => {
+    setLoading(true);
+    setErrorMsg(null);
+
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok || data.error) {
+        if (res.status === 429 || data.locked) {
+          setErrorMsg(
+            "Terlalu banyak percobaan gagal. Silakan tunggu 15 menit lalu coba lagi."
+          );
+        } else if (payload.role === "WARGA") {
+          setErrorMsg(data.error || "PIN atau Kode Rumah belum cocok.");
+        } else {
+          setErrorMsg(
+            data.error || "ID Wilayah / Instansi atau Kata Sandi belum cocok."
+          );
+        }
+        setLoading(false);
+        return;
+      }
+
+      if (data.requiresPin) {
+        setErrorMsg(
+          "Rumah ini memakai PIN Keluarga. Silakan isi PIN di kolom bawah lalu tekan masuk lagi."
+        );
+        setLoading(false);
+        return;
+      }
+
+      if (payload.role === "WARGA" && data.household) {
+        try {
+          localStorage.setItem(
+            LOCAL_STORAGE_CACHE_KEY,
+            JSON.stringify({
+              household: data.household,
+              notes: data.notes || data.household.notes || [],
+              latestAdvisory: data.latestAdvisory || null,
+              deviceToken: data.deviceToken,
+              updatedAt: new Date().toISOString(),
+            })
+          );
+        } catch {
+          // Ignore storage quota error
+        }
+      }
+
+      router.push(data.redirectTo || "/warga");
+      router.refresh();
+    } catch {
+      setErrorMsg("Kendala koneksi ke server. Silakan coba beberapa saat lagi.");
+      setLoading(false);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (activeTab === "WARGA") {
+      let resolvedCode = wargaIdentifier.trim().toUpperCase();
+
+      // Jika warga memasukkan nomor HP yang pernah disimpan di perangkat ini, cocokkan otomatis ke Kode Rumah lokal
+      if (/^[0-9+\s-]{8,}$/.test(wargaIdentifier.trim())) {
+        try {
+          const raw = localStorage.getItem(LOCAL_STORAGE_CACHE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            const savedPhone = String(parsed?.household?.phoneNumber || "").replace(
+              /\D/g,
+              ""
+            );
+            const enteredPhone = wargaIdentifier.replace(/\D/g, "");
+            if (savedPhone && savedPhone === enteredPhone && parsed?.household?.familyCode) {
+              resolvedCode = String(parsed.household.familyCode).toUpperCase();
+            }
+          }
+        } catch {
+          // Ignore parse errors
+        }
+      }
+
+      await executeLogin({
+        role: "WARGA",
+        familyCode: resolvedCode,
+        pin: pin.trim() || undefined,
+      });
+    } else {
+      await executeLogin({
+        role: "PETUGAS",
+        officialId: officialId.trim().toUpperCase(),
+        password,
+      });
+    }
+  };
+
+  const handleQuickDemo = async (type: "WARGA" | "RT" | "BPBD") => {
+    setErrorMsg(null);
+    if (type === "WARGA") {
+      setActiveTab("WARGA");
+      setWargaIdentifier("KWL-8X9P2");
+      setPin("");
+      await executeLogin({ role: "WARGA", familyCode: "KWL-8X9P2" });
+    } else if (type === "RT") {
+      setActiveTab("PETUGAS");
+      setOfficialId("RT05-RW02");
+      setPassword("rt05aman");
+      await executeLogin({
+        role: "PETUGAS",
+        officialId: "RT05-RW02",
+        password: "rt05aman",
+      });
+    } else {
+      setActiveTab("PETUGAS");
+      setOfficialId("BPBD-SBY");
+      setPassword("bpbdsby2026");
+      await executeLogin({
+        role: "PETUGAS",
+        officialId: "BPBD-SBY",
+        password: "bpbdsby2026",
+      });
+    }
+  };
+
+  return (
+    <div
+      className="min-h-screen flex flex-col bg-[#FBFBFB] text-[#1C1A27] text-[18px] leading-[1.6]"
+      style={{
+        fontFamily: 'var(--font-atkinson), system-ui, sans-serif',
+      }}
+    >
+      {/* Header Solid tanpa backdrop-blur */}
+      <header className="sticky top-0 z-40 bg-[#FBFBFB] border-b border-[#E4E2F2]">
+        <div className="max-w-[460px] mx-auto px-5 h-[76px] flex items-center justify-between gap-3">
+          <Link
+            href="/"
+            className="inline-flex items-center min-h-[48px] rounded-xl focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[3px]"
+          >
+            <SikawalLogo variant="horizontal" showSubtitle={true} />
+          </Link>
+
+          <Link
+            href="/register"
+            className="inline-flex items-center justify-center min-h-[48px] px-4 rounded-full border-2 border-[#4330AB] bg-white text-[#4330AB] font-bold text-[15px] hover:bg-[#F1EEFF] transition-colors shrink-0 focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[3px]"
+          >
+            Daftar Gratis
+          </Link>
+        </div>
+      </header>
+
+      <main className="flex-1 w-full max-w-[420px] mx-auto px-5 py-8 sm:py-10 space-y-6">
+        <section
+          aria-labelledby="login-heading"
+          className="bg-white rounded-[24px] border border-[#E4E2F2] p-6 sm:p-7 shadow-[0_16px_36px_rgba(60,40,160,0.08)] space-y-6"
+        >
+          {/* Judul & Subteks */}
+          <div className="space-y-1.5">
+            <h1
+              id="login-heading"
+              className="text-[28px] sm:text-[32px] font-bold leading-[1.15] tracking-[-0.02em] text-[#1C1A27]"
+            >
+              Masuk ke SIKAWAL
+            </h1>
+            <p className="text-[16px] sm:text-[18px] text-[#474553]">
+              Pilih jenis akun Anda untuk melanjutkan.
+            </p>
+          </div>
+
+          {/* 2 Tab Sejajar (h-14) */}
+          <div
+            role="tablist"
+            aria-label="Pilih jenis akun"
+            className="grid grid-cols-2 gap-1.5 p-1 rounded-full bg-[#F1EEFF] border border-[#E4E2F2]"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "WARGA"}
+              onClick={() => handleSelectTab("WARGA")}
+              className={`h-14 px-3 rounded-full font-bold text-[15px] sm:text-[16px] transition-colors cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px] ${
+                activeTab === "WARGA"
+                  ? "bg-[#4330AB] text-white"
+                  : "text-[#4330AB] hover:bg-white/80"
+              }`}
+            >
+              Warga / Keluarga
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "PETUGAS"}
+              onClick={() => handleSelectTab("PETUGAS")}
+              className={`h-14 px-3 rounded-full font-bold text-[15px] sm:text-[16px] transition-colors cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px] ${
+                activeTab === "PETUGAS"
+                  ? "bg-[#4330AB] text-white"
+                  : "text-[#4330AB] hover:bg-white/80"
+              }`}
+            >
+              Petugas RT / BPBD
+            </button>
+          </div>
+
+          {/* TAB 1: WARGA / KELUARGA */}
+          {activeTab === "WARGA" ? (
+            <form onSubmit={handleSubmit} className="space-y-5">
+              <div>
+                <label
+                  htmlFor="login-warga-id"
+                  className="block text-[17px] sm:text-[18px] font-bold text-[#1C1A27] mb-2"
+                >
+                  Nomor HP atau Kode Rumah
+                </label>
+                <input
+                  id="login-warga-id"
+                  type="text"
+                  required
+                  value={wargaIdentifier}
+                  onChange={(e) => setWargaIdentifier(e.target.value)}
+                  placeholder="0812 3456 7890 atau KWL-8X9P2"
+                  className="w-full h-14 px-4 rounded-[14px] border border-[#C9C4D5] bg-[#FBFBFB] text-[17px] sm:text-[18px] text-[#1C1A27] placeholder:text-[#6A6778] focus:bg-white focus:border-[#4330AB] focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px]"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="login-warga-pin"
+                  className="block text-[17px] sm:text-[18px] font-bold text-[#1C1A27] mb-2"
+                >
+                  PIN Keluarga (6 karakter)
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="login-warga-pin"
+                    type={showPin ? "text" : "password"}
+                    maxLength={6}
+                    value={pin}
+                    onChange={(e) =>
+                      setPin(e.target.value.replace(/[^A-Za-z0-9]/g, ""))
+                    }
+                    placeholder="Kosongkan jika tanpa PIN"
+                    className="flex-1 min-w-0 h-14 px-4 rounded-[14px] border border-[#C9C4D5] bg-[#FBFBFB] font-mono text-[18px] font-bold tracking-widest text-[#1C1A27] placeholder:font-sans placeholder:tracking-normal placeholder:font-normal placeholder:text-[#6A6778] focus:bg-white focus:border-[#4330AB] focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPin((prev) => !prev)}
+                    className="h-14 px-4 rounded-[14px] border-2 border-[#4330AB] bg-white hover:bg-[#F1EEFF] text-[#4330AB] font-bold text-[15px] shrink-0 cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px]"
+                  >
+                    {showPin ? "Sembunyi" : "Lihat"}
+                  </button>
+                </div>
+              </div>
+
+              {/* Slot Notifikasi Error Kontras Tinggi di Atas Tombol Masuk */}
+              {errorMsg && (
+                <div
+                  role="alert"
+                  className="p-4 rounded-[16px] bg-[#FEE2E2] border border-[#DC2626] text-[#991B1B] text-[16px] font-bold flex items-start gap-2.5"
+                >
+                  <MaterialIcon
+                    name="error"
+                    className="text-[22px] text-[#DC2626] shrink-0 mt-0.5"
+                  />
+                  <span>{errorMsg}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full h-14 px-6 rounded-full bg-[#A21CAD] hover:bg-[#7E008A] disabled:opacity-60 text-white font-bold text-[18px] transition-colors cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[3px]"
+              >
+                {loading ? "Memuat Beranda..." : "Masuk ke Beranda Warga"}
+              </button>
+
+              <p className="text-[16px] text-[#474553] leading-relaxed text-center">
+                Lupa Kode Rumah? Cek pesan WhatsApp keluarga atau tanyakan ke
+                pengurus RT setempat.
+              </p>
+            </form>
+          ) : (
+            /* TAB 2: PETUGAS RT / BPBD */
+            <form onSubmit={handleSubmit} className="space-y-5">
+              <div>
+                <label
+                  htmlFor="login-official-id"
+                  className="block text-[17px] sm:text-[18px] font-bold text-[#1C1A27] mb-2"
+                >
+                  ID Wilayah / Instansi
+                </label>
+                <input
+                  id="login-official-id"
+                  type="text"
+                  required
+                  value={officialId}
+                  onChange={(e) => setOfficialId(e.target.value.toUpperCase())}
+                  placeholder="Contoh: RT05-RW02 atau BPBD-SBY"
+                  className="w-full h-14 px-4 rounded-[14px] border border-[#C9C4D5] bg-[#FBFBFB] font-mono text-[17px] sm:text-[18px] font-bold uppercase text-[#1C1A27] placeholder:font-sans placeholder:normal-case placeholder:font-normal placeholder:text-[#6A6778] focus:bg-white focus:border-[#4330AB] focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px]"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="login-staff-password"
+                  className="block text-[17px] sm:text-[18px] font-bold text-[#1C1A27] mb-2"
+                >
+                  Kata Sandi Petugas
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="login-staff-password"
+                    type={showPassword ? "text" : "password"}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Masukkan kata sandi petugas"
+                    className="flex-1 min-w-0 h-14 px-4 rounded-[14px] border border-[#C9C4D5] bg-[#FBFBFB] text-[17px] sm:text-[18px] text-[#1C1A27] placeholder:text-[#6A6778] focus:bg-white focus:border-[#4330AB] focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="h-14 px-4 rounded-[14px] border-2 border-[#4330AB] bg-white hover:bg-[#F1EEFF] text-[#4330AB] font-bold text-[15px] shrink-0 cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px]"
+                  >
+                    {showPassword ? "Sembunyi" : "Lihat"}
+                  </button>
+                </div>
+              </div>
+
+              {/* Slot Notifikasi Error Kontras Tinggi di Atas Tombol Masuk */}
+              {errorMsg && (
+                <div
+                  role="alert"
+                  className="p-4 rounded-[16px] bg-[#FEE2E2] border border-[#DC2626] text-[#991B1B] text-[16px] font-bold flex items-start gap-2.5"
+                >
+                  <MaterialIcon
+                    name="error"
+                    className="text-[22px] text-[#DC2626] shrink-0 mt-0.5"
+                  />
+                  <span>{errorMsg}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full h-14 px-6 rounded-full bg-[#5B4BC4] hover:bg-[#4330AB] disabled:opacity-60 text-white font-bold text-[18px] transition-colors cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[3px]"
+              >
+                {loading ? "Memverifikasi..." : "Masuk Dashboard Petugas"}
+              </button>
+            </form>
+          )}
+        </section>
+
+        {/* Kotak Akses Cepat Demo (Khusus Pengujian / Presentasi Juri) */}
+        <section
+          aria-label="Mode Demo Cepat"
+          className="rounded-[20px] border-2 border-dashed border-[#C9C4D5] bg-[#F1EEFF]/60 p-5 space-y-3"
+        >
+          <div className="flex items-center gap-2 text-[15px] font-bold uppercase tracking-wider text-[#4330AB]">
+            <MaterialIcon name="bolt" className="text-[20px]" />
+            <span>Mode Demo Cepat</span>
+          </div>
+
+          <div className="flex flex-col gap-2.5">
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => handleQuickDemo("WARGA")}
+              className="w-full h-12 px-4 rounded-full border border-[#4330AB] bg-white hover:bg-[#F1EEFF] text-[#1C1A27] font-bold text-[16px] inline-flex items-center justify-between cursor-pointer transition-colors focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px]"
+            >
+              <span>Demo Warga</span>
+              <span className="font-mono text-[#4330AB] text-[15px]">
+                KWL-8X9P2
+              </span>
+            </button>
+
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => handleQuickDemo("RT")}
+              className="w-full h-12 px-4 rounded-full border border-[#4330AB] bg-white hover:bg-[#F1EEFF] text-[#1C1A27] font-bold text-[16px] inline-flex items-center justify-between cursor-pointer transition-colors focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px]"
+            >
+              <span>Demo Admin RT</span>
+              <span className="font-mono text-[#4330AB] text-[15px]">
+                RT05-RW02
+              </span>
+            </button>
+
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => handleQuickDemo("BPBD")}
+              className="w-full h-12 px-4 rounded-full border border-[#4330AB] bg-white hover:bg-[#F1EEFF] text-[#1C1A27] font-bold text-[16px] inline-flex items-center justify-between cursor-pointer transition-colors focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px]"
+            >
+              <span>Demo Admin BPBD</span>
+              <span className="font-mono text-[#4330AB] text-[15px]">
+                BPBD-SBY
+              </span>
+            </button>
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}

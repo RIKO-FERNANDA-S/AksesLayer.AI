@@ -6,6 +6,7 @@ import {
   householdRepository,
   derivePublicLogisticsLabel,
 } from "@/lib/prisma";
+import { resolveHouseholdCoordinates } from "@/lib/geocoding";
 import {
   DEVICE_COOKIE_NAME,
   STAFF_COOKIE_NAME,
@@ -18,7 +19,16 @@ import {
 
 const RegisterWargaSchema = z.object({
   role: z.literal("WARGA"),
+  familyName: z.string().trim().max(80).optional(),
+  phoneNumber: z.string().trim().max(24).optional(),
   rtCode: z.string().min(2, "Kode RT/RW wajib diisi").default("RT05-RW02"),
+  kelurahanCode: z.string().default("KEL-KETINTANG"),
+  streetAddress: z
+    .string()
+    .min(4, "Alamat jalan / gang rumah wajib diisi")
+    .default("Jl. Ketintang Baru"),
+  latitude: z.number().optional().nullable(),
+  longitude: z.number().optional().nullable(),
   vulnerabilityType: z
     .enum([
       "KURSI_RODA",
@@ -32,8 +42,8 @@ const RegisterWargaSchema = z.object({
     .string()
     .optional()
     .refine(
-      (val) => !val || /^\d{4}$/.test(val),
-      "PIN Keluarga wajib berupa 4 angka (0-9) jika diisi."
+      (val) => !val || /^[A-Za-z0-9]{4,6}$/.test(val),
+      "PIN Keluarga wajib 4 sampai 6 angka/huruf jika diisi."
     ),
 });
 
@@ -43,8 +53,14 @@ const RegisterStaffSchema = z.object({
     .string()
     .min(3, "ID Wilayah / Instansi minimal 3 karakter")
     .max(32),
-  name: z.string().min(3, "Nama Pengurus / Instansi wajib diisi"),
+  name: z.string().min(3, "Nama Petugas wajib diisi"),
   areaCode: z.string().min(2, "Kode Cakupan Wilayah wajib diisi"),
+  kelurahanCode: z.string().default("KEL-KETINTANG"),
+  verificationCode: z
+    .string()
+    .trim()
+    .min(4, "Kode Verifikasi Instansi minimal 4 karakter")
+    .optional(),
   password: z
     .string()
     .min(6, "Kata Sandi Petugas minimal 6 karakter demi keamanan"),
@@ -78,9 +94,20 @@ export async function POST(req: Request) {
         companionCount: parsed.data.companionCount,
       });
 
+      const resolvedCoords = await resolveHouseholdCoordinates({
+        streetAddress: parsed.data.streetAddress,
+        seedKey: newFamilyCode,
+        explicitLat: parsed.data.latitude,
+        explicitLng: parsed.data.longitude,
+      });
+
       let household = await householdRepository.findOrCreateHousehold({
         familyCode: newFamilyCode,
         rtCode: parsed.data.rtCode.trim().toUpperCase(),
+        kelurahanCode: parsed.data.kelurahanCode.trim().toUpperCase(),
+        streetAddress: parsed.data.streetAddress.trim(),
+        latitude: resolvedCoords.latitude,
+        longitude: resolvedCoords.longitude,
         vulnerabilityType: parsed.data.vulnerabilityType,
         companionCount: parsed.data.companionCount,
         latestScore:
@@ -121,6 +148,7 @@ export async function POST(req: Request) {
       return NextResponse.json({
         success: true,
         role: "WARGA",
+        coordinateSource: resolvedCoords.source,
         household: {
           ...household,
           pinHash: undefined,
@@ -160,6 +188,7 @@ export async function POST(req: Request) {
         name: parsed.data.name.trim(),
         role: parsed.data.role,
         areaCode: parsed.data.areaCode.trim().toUpperCase(),
+        kelurahanCode: parsed.data.kelurahanCode.trim().toUpperCase(),
         passwordHash: hashSecret(parsed.data.password),
       });
 

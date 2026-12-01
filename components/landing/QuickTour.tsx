@@ -162,7 +162,7 @@ export function QuickTour({ isOpen, onClose }: QuickTourProps) {
         <motion.div
           role="dialog"
           aria-modal="true"
-          aria-label="Tur Cepat KAWAL.AI 20 Detik"
+          aria-label="Tur Cepat SIKAWAL 20 Detik"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}

@@ -48,10 +48,10 @@ export function Header({ menuOpen, setMenuOpen }: HeaderProps) {
         }`}
       >
         <div className="max-w-[1380px] mx-auto px-5 sm:px-8 lg:px-12 flex items-center justify-between gap-4">
-          {/* Kiri: Brand Identity KAWAL.AI (Target sentuh >= 48x48px) */}
+          {/* Kiri: Brand Identity SIKAWAL (Target sentuh >= 48x48px) */}
           <Link
             href="/"
-            aria-label="KAWAL.AI - Kembali ke Beranda"
+            aria-label="SIKAWAL - Kembali ke Beranda"
             className="inline-flex items-center gap-3 min-h-[48px] min-w-[48px] pr-3 rounded-xl group focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#B91C1C] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF9F6]"
           >
             <span className="w-12 h-12 rounded-xl bg-[#111827] text-[#FAF9F6] group-hover:bg-[#B91C1C] transition-colors flex items-center justify-center shadow-sm">
@@ -59,10 +59,10 @@ export function Header({ menuOpen, setMenuOpen }: HeaderProps) {
             </span>
             <span className="flex flex-col">
               <span className="font-black text-xl sm:text-2xl tracking-tight text-[#111827] leading-none">
-                KAWAL<span className="text-[#B91C1C]">.AI</span>
+                SI<span className="text-[#B91C1C]">KAWAL</span>
               </span>
               <span className="text-xs font-bold uppercase tracking-wider text-[#374151] mt-0.5">
-                Triase Evakuasi Inklusif
+                Sistem Kesiapsiagaan Warga Rentan &amp; Evakuasi Lokal
               </span>
             </span>
           </Link>

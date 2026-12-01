@@ -60,7 +60,7 @@ export async function POST(req: Request) {
       if (!household) {
         return NextResponse.json(
           {
-            error: `Kode Rumah "${familyCode}" tidak ditemukan. Periksa kembali huruf dan angkanya.`,
+            error: "PIN atau Kode Rumah belum cocok.",
           },
           { status: 404 }
         );
@@ -72,7 +72,7 @@ export async function POST(req: Request) {
             requiresPin: true,
             familyCode: household.familyCode,
             message:
-              "Kode Rumah ini dilindungi PIN 4 angka keluarga. Silakan masukkan PIN 4 angka Anda.",
+              "Kode Rumah ini dilindungi PIN keluarga. Silakan masukkan PIN Anda.",
           });
         }
 
@@ -81,7 +81,9 @@ export async function POST(req: Request) {
           const failStatus = recordFailedPinAttempt(clientIp, familyCode);
           return NextResponse.json(
             {
-              error: failStatus.message,
+              error: failStatus.blocked
+                ? "Terlalu banyak percobaan gagal. Silakan tunggu 15 menit lalu coba lagi."
+                : "PIN atau Kode Rumah belum cocok.",
               locked: failStatus.blocked,
               remainingAttempts: failStatus.remainingAttempts,
             },
@@ -96,7 +98,7 @@ export async function POST(req: Request) {
         householdId: household.id,
         familyCode: household.familyCode,
         sessionVersion: household.sessionVersion,
-        isPrimary: false,
+        isPrimary: true,
       };
 
       const signedToken = signToken(sessionPayload);
@@ -120,7 +122,7 @@ export async function POST(req: Request) {
         latestAdvisory:
           household.advisories?.[0] || household.notes?.[0]?.advisory || null,
         deviceToken: signedToken,
-        redirectTo: "/sandbox",
+        redirectTo: "/warga",
       });
     }
 

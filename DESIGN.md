@@ -1,260 +1,226 @@
-# DESIGN.md — Sistem Desain & Blueprint UI/UX: KAWAL.AI
-## Adaptasi Editorial Precision (weflash.studio) × Inklusivitas Ekstrem (WCAG 2.1 AA)
-**Proyek:** KAWAL.AI — Aplikasi Mitigasi Bencana Inklusif (PWA)  
-**Kompetisi:** Arkavidia 11.0 (Hackvidia) — *Human-Centered Engineering in the AI Era*  
-**Stack Target:** Next.js (App Router), Tailwind CSS v4, Lucide React  
-**Situs Referensi Desain:** [WEFLASH Studio (weflash.studio)](https://www.weflash.studio/)  
+# DESIGN.md - Sistem Desain & Blueprint UI/UX: SIKAWAL
+## Inklusivitas Ramah Lansia & Keluarga (WCAG 2.1 AA) x Kesiapsiagaan Lingkungan RT
+
+**Proyek:** SIKAWAL - Sistem Kesiapsiagaan Warga Rentan & Evakuasi Lokal (PWA)  
+**Target Pengguna Utama:** Keluarga, warga lansia, penyandang disabilitas, relawan/pengurus RT, dan petugas BPBD  
+**Stack Target:** Next.js 16 (App Router), TypeScript, Tailwind CSS v4  
+**Tipografi & Ikon Referensi:** `Atkinson Hyperlegible Next` + `Material Symbols Outlined` (Google Fonts)
 
 ---
 
-## 1. Filosofi Desain & Aturan Anti-AI-Slop (WAJIB DIPATUHI)
+## 1. Filosofi Desain & Guardrails Visual (WAJIB DIPATUHI)
 
-Dokumen ini adalah *single source of truth* (SSOT) arsitektur visual dan pengalaman pengguna KAWAL.AI. Desain mengadopsi **Editorial Precision & Brutalist Craftsmanship dari WEFLASH Studio**, namun dipadukan dengan **etika aksesibilitas ketat untuk lansia dan penyandang disabilitas**:
+Dokumen ini adalah *Single Source of Truth* (SSOT) arsitektur visual, palet warna, tipografi, dan tata letak **SIKAWAL**. Seluruh antarmuka mengutamakan **keterbacaan tinggi, ketenangan visual (100% Light Mode), dan kemudahan sentuh** bagi lansia maupun pengguna yang tidak terbiasa teknologi:
 
-1. **DILARANG Keras Menggunakan Elemen *AI Slop*:**
-   - ❌ **NO** gradasi ungu, biru neon, *cyan*, atau *mesh gradient* di latar belakang.
-   - ❌ **NO** *glassmorphism* berlebihan (`backdrop-blur` tebal), kartu tembus pandang, *glowing orbs*, atau *ambient blur* ungu/biru.
-   - ❌ **NO** bayangan berat (`shadow-xl`, `shadow-2xl`). Gunakan permukaan datar (*flat surfaces*) dengan garis batas tegas `1px solid hairline`.
-   - ❌ **NO** ikon *sparkle* (✨), tongkat sihir, otak bercahaya, atau ilustrasi 3D generik kartun. Gunakan ikon garis monokrom yang konsisten (`lucide-react`, `strokeWidth={1.75}`).
-2. **Pemisahan Konteks Visual Berbasis Pengguna (Context-Aware Theming):**
-   - **Landing Page (`/`):** Mengadopsi ritme editorial WEFLASH (kanvas gelap `#0b0f10` berpadu *Warm Editorial Paper* `#f1f0eb`, tipografi besar bertingkat, grid 12 kolom presisi, border `1px`, serta transisi tirai bertingkat *stepped curtain*). Hero dirancang *PWA-First*, lugas, dan ramah orang tua.
-   - **Mode Warga (`/warga` atau Mode Warga di `/sandbox`):** **Wajib 100% *Light Mode*** (`#fbfbfb` / `#ffffff`), kontras tinggi, bebas animasi berulang yang memicu pusing/disorientasi, *mobile-first*, dan **maksimal 1 fokus aksi per layar**.
-   - **Dashboard Admin RT & BPBD/CSR:** Tata letak *Operational Command Center* (sidebar navigasi minimalis, kartu metrik KPI di baris atas, tabel antrean prioritas evakuasi, dan dasbor analitik Before-After).
+1. **100% Light Mode yang Hangat & Bersih:**
+   - Latar utama halaman menggunakan `#FBFBFB` dengan selang-seling section putih bersih `#FFFFFF` dan footer tint lavender lembut `#F1EEFF`.
+   - Tidak ada kanvas gelap (`dark mode` paksa), tidak ada `backdrop-filter: blur()` pada navbar, dan tidak ada *glassmorphism* pada kartu UI.
+2. **Hierarki Warna Fungsional & Terbatas:**
+   - **Ungu Tua (`#4330AB`) & Ungu Utama (`#5B4BC4`):** Identitas brand SIKAWAL, slab langkah pakai, banner ajakan, aksen kata kunci judul (`<em>`), serta kartu ringkasan skor di dalam mockup HP.
+   - **Magenta Kontras Tinggi (`#A21CAD`):** Khusus tombol aksi utama (*Primary CTA* berbentuk pill) dan indikator `:focus-visible` keyboard (`3px solid #A21CAD`) agar langsung terlihat jelas oleh mata lansia.
+   - **Hijau Privasi & Aman (`#166534` di atas `#ECF7EE`):** Status aman/tuntas, jaminan penghapusan foto (*Zero-Retention*), dan indikator relawan siaga.
+   - **Gradien Terbatas & Bertujuan:** Hanya diizinkan pada transisi lembut atas Hero (`linear-gradient(#ECE8FF, #FBFBFB 70%)`), rangka realistis mockup `.phone`, dan blok `.ph` placeholder foto (`linear-gradient(135deg, #DDD6FF, #F6D6F8)`). Dilarang menggunakan *mesh gradient* atau neon glow liar.
+3. **Aturan Isi & Kejujuran Informasi:**
+   - Dilarang mengulang pesan, tombol, atau fakta yang sama di banyak section.
+   - Dilarang menampilkan klaim tanpa bukti nyata (jumlah pengguna fiktif, bintang rating palsu, strip logo generik, atau tabel harga).
+   - Kartu melayang (*floating cards*) dan mockup HP dilarang menutupi judul maupun paragraf teks.
 
 ---
 
-## 2. Design Tokens & Palet Warna (Diambil dari weflash.studio)
+## 2. Design Tokens & Palet Warna Resmi SIKAWAL
 
-Berdasarkan audit teknis mendalam terhadap *CSS tokens* `weflash.studio`, palet warna mengombinasikan dualitas kanvas *Deep Dark* dan *Warm Editorial Paper*, diperkaya dengan warna semantik mitigasi bencana:
+### A. Palet Warna Utama (Core CSS Tokens)
 
-### A. Palet Warna Utama (Core Tokens)
-
-| Token Name | Hex Code / RGBA | Peran & Penggunaan di KAWAL.AI |
+| Token CSS | Hex / Nilai | Peran & Penggunaan di SIKAWAL |
 | :--- | :--- | :--- |
-| `--bg-dark` (HUD Ink / Deep Dark) | `#0b0f10` | Kanvas utama Landing Page (Hero & Footer), teks utama saat di atas kertas terang, dan header bar. |
-| `--surface-dark-1` (Deep Slate) | `#101617` | Latar kartu sekunder di mode gelap & backdrop dialog modal. |
-| `--surface-dark-2` (Elevated Card) | `#192124` | Permukaan kartu fitur, bento box, dan card layanan di mode gelap. |
-| `--surface-dark-3` (Interactive) | `#26312f` | Status hover dan card aktif di mode gelap. |
-| `--bg-light-paper` (Warm Editorial Paper) | `#f1f0eb` | Kanvas transisi terang editorial (`--_theme---page-bg`), case study, dan accordion SOP. |
-| `--bg-light-hud` (Clean Off-White) | `#f3f4f1` | Latar menu overlay fullscreen, kontainer kartu terang, dan teks kontras di atas kanvas gelap. |
-| `--surface-light` (Pure White) | `#ffffff` | Kartu Mode Warga, tombol primary dark-mode, dan badge kontras tinggi. |
-| `--text-dark-primary` | `#0b0f10` / `#232e30` | Teks utama pada kanvas terang (kontras ratio > 12:1, ramah presbiopi). |
-| `--text-dark-muted` | `#6a7678` / `rgba(35,46,48,0.72)` | Teks sekunder, label pendukung, dan deskripsi di kanvas terang. |
-| `--text-light-primary` | `#f3f4f1` / `#ffffff` | Teks judul dan heading di atas kanvas gelap. |
-| `--text-light-muted` | `#ffffffb3` / `rgba(255,255,255,0.70)` | Paragraf dan teks penjelas di atas kanvas gelap. |
+| `--bg-canvas` (`body`) | `#FBFBFB` | Kanvas utama halaman (Hero bawah, Privasi, Banner wrapper, Cerita Warga, Mode Warga). |
+| `--bg-surface` | `#FFFFFF` | Latar section selang-seling (`Untuk Siapa`, `Panduan`), kartu artikel, layar HP, tombol sekunder. |
+| `--p` (Brand Deep Indigo) | `#4330AB` | Logo SIKAWAL, teks aksen, tombol outline sekunder, angka besar privasi, pin peta utama, tautan petugas. |
+| `--pc` (Brand Primary Purple) | `#5B4BC4` | Latar slab 3 langkah (`#cara-pakai`), latar Banner CTA (`.bn`), teks `<em>` di judul terang, kartu skor HP (`.sc`). |
+| `--m` (Primary CTA Magenta) | `#A21CAD` | Tombol aksi utama (`.bm`) teks putih `#FFFFFF` (hover: `#7E008A`), outline `:focus-visible`, pin aksen peta. |
+| `--t` (Primary Ink) | `#1C1A27` | Teks utama judul dan isi paragraf (kontras tinggi > 14:1 di atas `#FBFBFB` / `#FFFFFF`). |
+| `--mu` (Muted Text) | `#474553` | Teks sekunder dan subteks (dilarang lebih terang dari `#474553` demi keterbacaan presbiopia). |
+| `--l` (Soft Lavender Tint) | `#F1EEFF` | Latar kontainer kartu privasi (`.pb`), kotak ikon kutip (`.q`), dan latar `footer`. |
+| `--l-accent` (Chip/Icon Tint) | `#E4DFFF` | Lingkaran ikon `.ic` (`48x48px`) dan badge kategori artikel `.tag`. |
+| `--b` (Hairline Border) | `#E4E2F2` | Garis batas `1px solid` pada header, pill, kartu artikel, pembatas angka privasi, dan atas footer (`#D8D2EE` untuk garis bawah footer). |
+| `--g` (Privacy & Safe Green) | `#166534` | Ikon terverifikasi, chip status aman/dihapus, centang daftar periksa, titik hijau statis relawan aktif. |
+| `--gl` (Safe Green Surface) | `#ECF7EE` | Latar chip hijau (`.chip` dengan border `#B7E0C0`), kotak ikon privasi (`.ic.g`), dan badge status tuntas. |
 
-### B. Garis Batas / Hairline Dividers (1px Signature WEFLASH)
+### B. Token Tambahan Status Operasional (Mode Warga & Dashboard RT/BPBD)
 
-| Token Name | Nilai RGBA | Penerapan |
+| Token Semantik | Hex / Nilai | Penggunaan pada Peta & Tabel Triase |
 | :--- | :--- | :--- |
-| `--line-dark` | `rgba(255, 255, 255, 0.12)` (`#ffffff1f`) | Garis pemisah 1px, border kartu bento, dan divider di kanvas gelap. |
-| `--line-dark-active` | `rgba(255, 255, 255, 0.32)` | Border tombol pill, input focus, dan card hover di kanvas gelap. |
-| `--line-light` | `rgba(35, 46, 48, 0.14)` | Garis pemisah 1px antar section pada kanvas terang `#f1f0eb`. |
-| `--line-light-strong` | `rgba(35, 46, 48, 0.35)` | Border tombol outlined dan circle icon di kanvas terang. |
+| `--status-safe` | `#166534` (latar `#ECF7EE`) | Rumah aman / rintangan selesai dirapikan. |
+| `--status-warning` | `#B45309` / `#D97706` (latar `#FEF3C7`) | Risiko sedang / perlu pendampingan atau perbaikan ringan. |
+| `--status-danger` | `#DC2626` (latar `#FEE2E2`) | Prioritas kritis evakuasi / hambatan akses kursi roda belum tertangani. |
 
-### C. Aksen Brand & Status Semantik Kebencanaan
-
-| Token Name | Hex Code | Makna & Penggunaan |
-| :--- | :--- | :--- |
-| `--brand-emerald` (Signature WEFLASH) | `#1a8750` | Aksen brand utama: stamp badge `TERKAWAL.`, titik denyut aktif (*pulse dot*), active nav marker, dan status **Aman / Selesai Diperbaiki**. |
-| `--brand-emerald-bright` | `#3fb877` | Hover glow dan highlight border aktif (`rgba(63, 184, 119, 0.25)`). |
-| `--status-warning` (Safety Amber) | `#f56e0f` | Tombol CTA aksi utama (*Call-to-Action*), status **Risiko Sedang (Kuning/Waspada)**, dan peringatan darurat. |
-| `--status-danger` (Emergency Coral) | `#dc2626` / `#ff7a6b` | Status **Prioritas Kritis (Merah)**, bahaya belum diperbaiki, dan indikator defisit evakuasi. |
-
-### D. CSS Variables (`app/globals.css`)
+### C. Definisi Variabel CSS (`:root`)
 
 ```css
 :root {
-  /* Canvas & Surfaces */
-  --bg-dark: #0b0f10;
-  --surface-dark-1: #101617;
-  --surface-dark-2: #192124;
-  --bg-light-paper: #f1f0eb;
-  --bg-light-hud: #f3f4f1;
-  --surface-light: #ffffff;
-
-  /* Typography Colors */
-  --text-dark-primary: #0b0f10;
-  --text-dark-muted: #6a7678;
-  --text-light-primary: #f3f4f1;
-  --text-light-muted: rgba(255, 255, 255, 0.70);
-
-  /* Lines & Hairlines */
-  --line-dark: rgba(255, 255, 255, 0.12);
-  --line-dark-hover: rgba(255, 255, 255, 0.32);
-  --line-light: rgba(35, 46, 48, 0.14);
-  --line-light-strong: rgba(35, 46, 48, 0.35);
-
-  /* Brand Accents & Semantics */
-  --brand-emerald: #1a8750;
-  --brand-emerald-bright: #3fb877;
-  --brand-action: #f56e0f;
-  --status-danger: #dc2626;
-  --status-danger-coral: #ff7a6b;
-  --status-safe: #1a8750;
-
-  /* Easing & Shapes */
-  --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --p: #4330ab;
+  --pc: #5b4bc4;
+  --m: #a21cad;
+  --m-hover: #7e008a;
+  --t: #1c1a27;
+  --mu: #474553;
+  --l: #f1eeff;
+  --b: #e4e2f2;
+  --g: #166534;
+  --gl: #ecf7ee;
+  --bg-page: #fbfbfb;
+  --bg-white: #ffffff;
+  color-scheme: light;
 }
 ```
 
 ---
 
-## 3. Tipografi & Hierarki Teks (Gaya Geometris WEFLASH)
+## 3. Tipografi, Ikonografi & Skala Spasi
 
-### A. Font Family
-- **Font Utama:** `Poppins` atau `Plus Jakarta Sans` (Google Fonts via `next/font/google`).
-- Karakter geometris modern, humanist sans-serif dengan *x-height* besar sehingga mudah dibaca oleh mata orang tua.
+### A. Font & Ikon
+- **Font Utama:** `Atkinson Hyperlegible Next` (bobot `400`, `600`, `700`), fallback `system-ui, sans-serif`. Dirancang khusus oleh Braille Institute untuk membedakan bentuk huruf/angka secara tegas bagi lansia dan low-vision.
+- **Ikon:** `Material Symbols Outlined` (`font-weight: 400`, ukuran dasar `24px`, `line-height: 1`). Di komponen aplikasi internal yang sudah memakai `lucide-react`, pastikan ketebalan garis jelas dan selalu disertai label teks.
 
-### B. Fluid Root Scaling (Formula WEFLASH)
-Gunakan rumus penskalaan responsif:
-```css
-html {
-  font-size: clamp(15px, calc(100vw / 90), 19.2px);
-}
-```
+### B. Skala Tipografi
+- **Body Text:** `18px` (`font-weight: 400`, `line-height: 1.6`). Tidak boleh lebih kecil dari `18px` untuk konten bacaan utama.
+- **Hero H1:** `clamp(36px, 5vw, 56px)`, `line-height: 1.12`, `font-weight: 700`, `letter-spacing: -0.02em`. Kata kunci baris kedua dibungkus `<em>` (`font-style: normal; color: #5B4BC4`).
+- **Section H2:** `clamp(28px, 3.4vw, 40px)`, `line-height: 1.2`, `font-weight: 700`, `letter-spacing: -0.01em` (pada Banner ungu `.bn`, `<em>` berwarna kuning hangat `#FFD66B`).
+- **Card / Row H3:** `20px`, `font-weight: 700`, `line-height: 1.3`.
+- **Kutipan Warga (`blockquote`):** `clamp(24px, 2.6vw, 32px)`, `line-height: 1.35`, `font-weight: 600`.
+- **Teks di Dalam Mockup HP (`.scr`):** Minimal `12px-13px` (`line-height: 1.4`) agar tetap tajam dan tidak pecah.
 
-### C. Hierarki Tipografi & Tracking
-- **Hero Display H1 (Staggered Layout):** `clamp(3rem, 5.5vw, 6rem)`, `tracking-[-0.04em]`, `leading-[0.98]`.
-- **Mega Wordmark (Footer KAWAL.AI):** `font-size: 8.4vw`, `font-weight: 800`, `tracking-[-0.03em]`, `leading-none`.
-- **Section Headings (H2):** `clamp(2rem, 3.8vw, 3.5rem)`, `tracking-[-0.03em]`, `leading-[1.08]`.
-- **Card Titles & Bento Headings (H3):** `1.25rem` – `1.75rem`, `font-bold`, `tracking-[-0.02em]`.
-- **Body Text:** `1rem` (`16px`) di desktop, minimal `16px–18px` di Mode Warga dengan `leading-[1.55]`.
-- **Uppercase Micro-Labels / Tags:** `0.6875rem` – `0.8125rem` (`11px–13px`), `font-bold`, tracking lebar `0.14em` (`tracking-[0.14em]`).
-
----
-
-## 4. Bentuk Sudut (*Squircle*) & Interaksi Khas WEFLASH
-
-1. **Squircle Corners (`superellipse`):**  
-   Tombol pill dan chip navigasi menggunakan kurva squircle khas WEFLASH:
-   ```css
-   .pill-squircle {
-     border-radius: 9999px;
-   }
-   @supports (corner-shape: superellipse(1.15)) {
-     .pill-squircle {
-       corner-shape: superellipse(1.15);
-     }
-   }
-   ```
-2. **Signature Snappy Easing (`--ease-expo`):**  
-   Semua interaksi hover, transisi accordion, dan pembukaan drawer wajib menggunakan:
-   `transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1)`.
-3. **Blitztour Conic Rotating Light-Thread (Tombol Tour 20 Detik):**  
-   Tombol sekunder hero dilengkapi border animasi benang cahaya berputar:
-   ```css
-   @keyframes tour-thread {
-     from { --tour-a: 0deg; }
-     to { --tour-a: 360deg; }
-   }
-   ```
-4. **Stamp Badge `TERKAWAL.` / `GEFLASHT.`:**  
-   Badge persegi panjang kecil bersudut tajam (`rounded-sm`), latar hijau `#1a8750`, teks putih tebal uppercase tracking `0.1em`, diletakkan sedikit miring (`rotate: -2deg`) di sudut kartu status aman.
+### C. Grid, Jarak & Border Radius
+- **Lebar Kontainer (`.w`):** `max-width: 1200px`, `margin: 0 auto`, `padding: 0 24px`.
+- **Jarak Vertikal Section:** `88px` atas-bawah di desktop (`64px` pada layar `<= 960px`), sistem grid kelipatan `8px`, `scroll-padding-top: 88px`.
+- **Sistem Radius Sudut:**
+  - **Tombol (`.btn`), Pill Badge (`.pill`, `.chip`, `.tag`), Input Newsletter:** `99px` (bentuk pill).
+  - **Foto (`.im`, `.ph`) & Kartu (`.card`, `.art`):** `20px` (kartu melayang `.fc`: `18px`, kontainer privasi `.pb`: `28px`, bingkai cerita warga `.cb`: `40px` luar / `30px` foto dalam).
+  - **Slab 3 Langkah (`.slab`) & Banner CTA (`.bn`):** `32px`.
+  - **Kotak Logo Perisai:** `40x40px`, `border-radius: 12px`, latar `#4330AB`, teks/ikon putih.
+- **Elevasi Kartu Melayang:** Bayangan ungu lembut terukur (`0 16px 36px rgba(60, 40, 160, 0.18)` untuk `.fc` dan menu mobile; `0 16px 36px rgba(60, 40, 160, 0.14)` untuk `.card`), bukan bayangan hitam pekat di semua elemen.
 
 ---
 
-## 5. Blueprint Halaman & Arsitektur Komponen
+## 4. Komponen Kunci & Spesifikasi Mockup HP (`.phone`)
 
-### 5.1 Landing Page (`/` — Editorial Scroll WEFLASH × PWA-First)
+### A. Tombol Aksi (`.btn`)
+- **Standar Tinggi:** Minimal `48px` (`padding: 0 28px`, `font-size: 18px`, `font-weight: 700`, `border-radius: 99px`).
+- **Ukuran Besar Hero & Banner (`.btn.lg`):** Minimal `56px` (`padding: 0 32px`).
+- **Primary Button (`.bm`):** Latar `#A21CAD`, teks `#FFFFFF`, hover `#7E008A` + `transform: translateY(-2px)`.
+- **Secondary Outlined Button (`.bo`):** Latar `#FFFFFF`, teks `#4330AB`, border `2px solid #4330AB`, hover `transform: translateY(-2px)`.
 
-Landing page dirancang untuk memukau juri dan *stakeholder* dengan estetika agensi desain top dunia, sekaligus langsung memberikan akses instalasi 1-klik bagi warga:
-
-#### 1. Minimal HUD Header (Sticky & Transparan Adaptif)
-- **Kiri:** Logo mark melingkar `KAWAL` dengan ikon tameng/petir inklusif (`42px × 42px`).
-- **Kanan:**
-  - Dynamic Floating Emergency Badge / WhatsApp RT (muncul setelah scroll melewati hero).
-  - Tombol pill squircle **`Menu =`** (`border 1px`, latar blur adaptif).
-  - Tombol CTA cepat: **`Pasang Aplikasi`** (latar oranye `#f56e0f` teks putih tebal).
-
-#### 2. Hero Section (Staggered 3-Baris + Video/Tilt Frame)
-- **Baris 1 (Rata Kiri):**  
-  `KAWAL EVAKUASI`
-- **Baris 2 (Tengah-Kiri + Media Tilt Preview):**  
-  `WARGA` berdampingan dengan frame miring 3D (`rotate-[-3deg]`) yang menampilkan simulasi visual ranjang dan kursi roda berlabel sensor AI.
-- **Baris 3 (Rata Kanan):**  
-  `LANSIA & DIFABEL.`
-- **Bottom Action Row:**
-  - Kiri: Teks narasi 3 baris (*"Pengecekan rintangan fisik kamar & gang secara instan dengan sensor AI zero-hallucination. Menghitung jalur evakuasi aman sebelum bencana terjadi."*).
-  - Kanan: Dua tombol pill squircle tinggi `48px`:
-    1. **Primary CTA:** Solid White / Orange `#f56e0f` **`Mulai Cek Rumah Sekarang →`** (ink-hover effect).
-    2. **Secondary Blitztour CTA:** Dark pill dengan *conic light-thread* **`▶ Tur Cepat 20 Detik`** (membuka modal video demo 3 langkah).
-
-#### 3. Trust Ticker Marquee (Gaya WEFLASH `.section_reel`)
-- Teks monokromatik berjalan perlahan di antara garis 1px:  
-  `STANDAR EVAKUASI BNPB · AKSES KURSI RODA 90 CM (PUPR) · AI SENSOR CLOSED-VOCABULARY · PRIVASI TANPA DATA MEDIS · 100% GRATIS UNTUK WARGA & RT · BISA OFFLINE`
-
-#### 4. Stepped Curtain Transition (`.home_curtain`)
-- Transisi dari Hero gelap (`#0b0f10`) ke konten berikutnya tidak lurus kaku, melainkan menggunakan tirai blok horizontal bertingkat dengan warna *Warm Paper* `#f1f0eb` dan kemiringan tipis (`rotate: 1.1deg` / `-0.9deg`).
-
-#### 5. Bento Grid KAWAL Ecosystem (4 Pilar Fitur)
-- Mengadopsi struktur bento grid WEFLASH:
-  - **Box 1 (Dual-Zone Vision):** Visualisasi kamar tidur & jalan gang dengan badge deteksi 1px.
-  - **Box 2 (Human-in-the-Loop):** Kartu verifikasi interaktif (warga bisa uncheck temuan).
-  - **Box 3 (Deterministic Judge):** Rumus matematika $S_{priority} = 0.45V + 0.35H + 0.20C$ dengan angka `tabular-nums` yang hidup.
-  - **Box 4 (Multi-Role Dispatch):** Peta distribusi RT & alokasi bantuan CSR (Ramp portabel, L-bracket).
-
-#### 6. Interactive Process Accordion (`DARI FOTO KE EVAKUASI`)
-- 3 langkah horizontal bergaris pembatas 1px:
-  1. `01 / AMBIL FOTO KAMAR & GANG`
-  2. `02 / VALIDASI TEMUAN WARGA (HITL)`
-  3. `03 / PANDUAN AMAN & SINKRON RT`
-- Menggunakan toggle accordion dengan ikon `+` dalam lingkaran yang berotasi `45deg` menjadi `×`.
-
-#### 7. Pre-Footer & Giant Wordmark Footer
-- Pre-footer CTA gelap: *"Siap Lindungi Keluarga Anda Hari Ini?"* dengan tombol besar `Buka Aplikasi Warga →`.
-- Wordmark raksasa `KAWAL.AI` membentang penuh di bagian paling bawah (`font-size: 8.4vw`, solid off-white `#f3f4f1`).
+### B. Komponen Mockup HP Realistis (`.phone`)
+Komponen CSS reusable yang diatur lebarnya melalui variabel `--w`:
+- **Proporsi & Rangka:** `aspect-ratio: 9 / 19.3`, `padding: 11px`, `border-radius: 50px`, rangka grafit gelap (`linear-gradient(145deg, #34343d, #0b0b0f 60%, #2a2a32)`) dengan highlight bezel dalam dan bayangan `0 40px 70px -20px rgba(40,30,120,0.5), 0 12px 24px rgba(40,30,120,0.2)`.
+- **Tombol Fisik Samping:** Dua tombol volume di sisi kiri (`::before`) dan satu tombol power di sisi kanan (`::after`).
+- **Layar Dalam (`.scr`):** `border-radius: 40px`, latar `#FFFFFF`, `overflow: hidden`, `padding: 46px 14px 20px`.
+  - **Dynamic Island (`::before`):** Posisi `absolute` tepat di tengah atas (`top: 10px; left: 50%; transform: translateX(-50%); width: 30%; height: 22px; border-radius: 99px; background: #000`).
+  - **Status Bar (`.sb`):** Jam `09.41` di kiri; ikon sinyal, Wi-Fi, dan baterai di kanan.
+  - **Home Indicator (`::after`):** Garis pil bawah (`width: 34%; height: 5px; background: #1c1a27`) + pantulan kaca tipis diagonal (`.gl`).
+- **Varian Posisi:**
+  - **Hero:** Tegak lurus (`--w: 290px`) di depan lingkaran lembut `#DDD6FF` (`440x440px`, `blur(40px)`, `opacity: 0.7`).
+  - **Banner CTA (`.bn`):** Miring statis `transform: rotate(-7deg)` (`--w: 250px`) menembus tepi atas banner (`margin: -110px auto -48px`; `-90px auto 0` di mobile), tanpa efek putar saat hover.
 
 ---
 
-### 5.2 Mode Warga (`/warga` — Mobile-First, Strict Light Mode)
+## 5. Blueprint Arsitektur Halaman
 
-Mode warga adalah antarmuka operasional yang **wajib mengutamakan ketenangan, kejelasan, dan keramahan bagi orang tua/lansia**:
+### 5.1 Landing Page (`/`) - 8 Bagian Berurutan (Tanpa Duplikasi)
 
-- **Kanvas 100% Light Mode:** Menggunakan latar `#fbfbfb` dengan kartu `#ffffff` ber-border `#e4e4e7` (kontras teks hitam pekat `#0b0f10`, rasio kontras > 12:1).
-- **Stepping 3 Langkah yang Gamblang:**
-  1. **Langkah 1 (Foto & Profil):** Dua kartu besar kamera (Kamar & Gang) dengan tombol 3-in-1: *📸 Kamera HP (Live)*, *📱 Kamera Bawaan*, dan *🖼️ Galeri*. Pemilihan kondisi fisik menggunakan kartu radio berikon ramah (Kursi Roda, Tongkat Jalan, Bantuan Penuh).
-  2. **Langkah 2 (Cek Ulang / HITL):** AI menyajikan temuan dalam kartu ber-checkbox besar (`24×24px`). Banner ramah: *"Periksa apakah benda-benda ini memang ada di ruangan Anda. Hapus centang jika keliru."*
-  3. **Langkah 3 (Panduan Aman Before-After):** Kartu skor risiko numerik besar dengan tombol aksi hijau **"Tandai Sudah Diperbaiki"** yang seketika menurunkan skor risiko di depan mata warga.
+Urutan section bersifat tetap dan setiap bagian hanya muncul satu kali:
+
+1. **Navbar Sticky (`header`):**
+   - Menempel di atas (`position: sticky; top: 0; z-index: 50`), latar `rgba(251, 251, 251, 0.94)` (tanpa blur), garis bawah `1px solid #E4E2F2`, tinggi `76px`.
+   - **Desktop (`> 960px`):** Grid 3 kolom (`1fr auto 1fr`):
+     - Kiri (`.nv`): Tautan anchor `Cara Pakai` (`#cara-pakai`), `Untuk Siapa` (`#untuk-siapa`), `Privasi` (`#privasi`), `Panduan` (`#panduan`).
+     - Tengah (`.lo`): Ikon perisai (`shield`) dalam kotak `#4330AB` + wordmark **SIKAWAL**.
+     - Kanan (`.ac`): Tombol outline `Masuk` (`/login`) dan pill magenta `Daftar Gratis` (`/register`).
+   - **Mobile (`<= 960px`):** Grid 2 kolom (`auto 1fr`): Logo di kiri, menu dropdown berlabel teks **`Menu`** (bukan ikon burger tanpa teks) berisi tautan navigasi + `Masuk`, berdampingan dengan tombol `Daftar Gratis`.
+
+2. **Hero & Slab 3 Langkah (`section.hero` + `#cara-pakai`):**
+   - Latar `linear-gradient(#ECE8FF, #FBFBFB 70%)`.
+   - **Kolom Kiri:** Pill `"Gratis untuk semua keluarga"` (ikon `favorite`), H1 `"Siapkan Rumah Aman"` + `"Sebelum Bencana Datang"` (`<em>` ungu `#5B4BC4`), subteks lugas (`20px`, `#474553`), 2 tombol `56px`:
+     1. Primary `.bm.lg`: **`Langsung Cek Rumah di Sini`** (`/register`).
+     2. Secondary `.bo.lg`: **`Pasang Aplikasi di HP (Gratis)`** (memicu `beforeinstallprompt`; menampilkan panduan instalasi manual untuk iPhone/Android jika prompt native tidak tersedia).
+     - Teks bantu bawah: ikon hijau `verified` + *"Tidak perlu toko aplikasi. Cukup satu ketukan."*
+   - **Kolom Kanan (`.stage`):** Mockup `.phone` tegak menampilkan sapaan *"Halo, Bu Sari"* (`Rumah Siaga RT 04`, inisial `BS`), kartu ungu `Skor Kesiapan Rumah 85%` (cincin `conic-gradient`), serta 3 baris ceklis (`Kamar tidur - Tuntas`, `Pintu keluar - Bebas`, `Jalur evakuasi - Jelas`). Didampingi 2 kartu melayang yang tidak menutupi teks: **`Daftar Periksa`** (kiri atas) dan pil **`Relawan RT terdekat: 2`** dengan titik hijau statis (kanan bawah).
+   - **Slab 3 Langkah (`#cara-pakai`):** Kontainer lebar `#5B4BC4` (`border-radius: 32px`, `padding: 44px`, `margin-top: 48px`), 3 kolom (`LANGKAH 1 / 2 / 3` warna `#FFD7FB`):
+     1. `photo_camera` - **Foto Kamar & Pintu** (*"Ambil foto dari HP, tidak disimpan di server."*)
+     2. `checklist` - **Cek & Rapikan** (*"Ikuti panduan bahasa sehari-hari."*)
+     3. `diversity_3` - **Terhubung dengan Relawan RT** (*"Bantuan cepat saat darurat."*)
+
+3. **Jaminan Privasi (`section#privasi`, latar `#FBFBFB`):**
+   - Grid 2 kolom (`5fr 7fr`, `gap: 56px`).
+   - **Kiri (`.pb`, latar `#F1EEFF`, radius `28px`):** Kartu putih `Foto Kamar` (ikon `lock`) + chip hijau `"Dihapus"` (`check_circle`), foto kamar rapi (`height: 170px`), dan teks *"Diproses di HP Anda, lalu langsung hilang."*
+   - **Kanan:** Pill `"Jaminan Privasi"` (`verified_user`), H2 `"Foto Kamar Anda Langsung Dihapus"`, 2 metrik besar berdampingan (`0 foto disimpan di server` dan `0 NIK tidak pernah diminta`, dibatasi garis `#E4E2F2`), diikuti 3 baris berikon hijau (`.ic.g`): **Dihapus Otomatis**, **Tanpa NIK/KTP**, dan **Tidak Dibagikan**.
+
+4. **Untuk Siapa (`section#untuk-siapa`, latar `#FFFFFF`):**
+   - Grid 2 kolom (`6fr 6fr`, `gap: 56px`).
+   - **Kiri:** H2 `"Satu Aplikasi untuk Seluruh Warga"` (`Seluruh Warga` dalam `<em>` `#5B4BC4`), deskripsi singkat, dan 3 baris polos berikon lingkaran `#E4DFFF` (`48x48px`, tanpa bingkai kartu dan tanpa tombol): **Warga** (`home`), **Pengurus RT** (`groups`), **BPBD** (`corporate_fare`).
+   - **Kanan (`.pw`):** Foto dokumenter warga & relawan RT (`height: 460px`, radius `20px`) dengan 2 kartu melayang: **`Peta Relawan RT`** (peta mini pola titik `#4330AB33` di atas `#EBE5F8` dengan 3 pin lokasi) dan **`Kesiapan Lingkungan 80%`** (progress bar `#4330AB` + label `RT 04 / RW 08`).
+
+5. **Banner CTA (`section` -> `.bn`, latar luar `#FBFBFB`, slab `#5B4BC4` radius `32px`):**
+   - Grid `5fr 7fr`, `padding: 48px 56px`.
+   - **Kiri:** Mockup `.phone` miring `-7deg` menembus tepi atas banner, menampilkan layar chat **`Bantuan Relawan RT`** (`● Siaga aktif`), percakapan singkat warga-relawan, dan kolom `"Ketik pesan darurat…"`.
+   - **Kanan:** H2 `"Siap? Mulai Siapkan Rumah Aman Bersama SIKAWAL"` (`SIKAWAL` warna `#FFD66B`), 1 kalimat ajakan tenang, dan **satu** tombol `.bm.lg` **`Daftar Gratis`** (`/register`).
+
+6. **Cerita Warga (`section#cerita-warga`, latar `#FBFBFB`, `padding-top: 24px`):**
+   - Grid `5fr 7fr`, `gap: 56px`.
+   - **Kiri (`.cb`):** Foto dokumenter warga lansia di atas bingkai pink-lavender (`#F6D6F8AA`, `border-radius: 40px`, `padding: 16px`, foto dalam `border-radius: 30px`).
+   - **Kanan:** Kotak ikon kutip `64x64px` (`#F1EEFF`), `<blockquote>` *“Dulu saya bingung harus mulai dari mana. Sekarang saya tahu mana yang perlu dirapikan di rumah.”*, identitas **Bu Lastri** (`Warga RT 05, 68 tahun`), tanpa bintang rating.
+
+7. **Panduan Siaga (`section#panduan`, latar `#FFFFFF`):**
+   - Grid `4fr 8fr` (`gap: 40px`).
+   - **Kiri:** H2 `"Panduan Siaga Terbaru"`, 1 paragraf pengantar, dan tombol outline **`Lihat Semua Panduan`**.
+   - **Kanan (`.cs`):** 2 kartu artikel utuh yang dapat diklik (`.art`, `#FFFFFF`, border `1px solid #E4E2F2`, radius `20px`, foto `180px`, badge `.tag` `#E4DFFF`, tanggal, dan judul H3):
+     1. `Panduan` · **Cara Mengamankan Lemari di Kamar Tidur**
+     2. `Tips` · **Menyiapkan Tas Siaga untuk Keluarga**
+
+8. **Footer (`footer`, latar `#F1EEFF`, border atas `1px solid #E4E2F2`):**
+   - Grid 4 kolom (`4fr 2fr 3fr 3fr`, `gap: 32px`):
+     - **Kolom 1:** Logo **SIKAWAL** + deskripsi satu kalimat (*"Aplikasi kesiapsiagaan rumah dan relawan RT yang ramah keluarga."*).
+     - **Kolom 2 (`Navigasi`):** `Cara Pakai`, `Untuk Siapa`, `Privasi`, `Panduan` (`min-height: 44px`).
+     - **Kolom 3 (`Untuk Petugas`):** Tautan tebal `#4330AB` berikon untuk **`Masuk Pengurus RT`** dan **`Masuk BPBD`**, disertai catatan *"Panduan mengacu pada standar BNPB dan Kementerian PUPR."*
+     - **Kolom 4 (`Kabar Siaga`):** Form buletin bulanan (input email pill `48px` + tombol `.bm` `Berlangganan` `48px`).
+   - **Baris Bawah (`.fb`, border atas `1px solid #D8D2EE`):** `Kebijakan Privasi`, `Syarat & Ketentuan`, dan hak cipta `© 2026 SIKAWAL. Hak cipta dilindungi.`
 
 ---
 
-### 5.3 Mode Admin RT & BPBD/CSR (Operational SaaS)
+### 5.2 Mode Warga (`/warga`, `/register`, `/login`) - Mobile-First, Strict Light Mode
+- Menggunakan kanvas `#FBFBFB`, kartu `#FFFFFF` ber-border `#E4E2F2`, teks utama `#1C1A27` (`>= 18px`), tombol utama pill magenta `#A21CAD` (`>= 48px`), dan aksen sekunder `#4330AB`.
+- **Maksimal 1 fokus aksi utama per langkah:**
+  1. **Foto & Alamat Rumah:** Input alamat gang + tombol opsional *"Pakai Lokasi HP Sekarang"*, serta pengambilan foto kamar & jalur keluar yang langsung diproses tanpa disimpan di server (*Zero-Retention*).
+  2. **Cek Ulang Temuan:** Warga memvalidasi daftar temuan dengan bahasa sehari-hari.
+  3. **Saran Pribadi Rumahku & Progres Sebelum-Sesudah:** Checklist perbaikan rumah yang menurunkan skor risiko dan menyimpan catatan teks ke cache offline PWA.
 
-- **Dasbor Admin RT:**
-  - Header filter wilayah (`RT 04 / RW 02`).
-  - 4 Kartu KPI Ringkas (Total Rumah, Prioritas Kritis Merah, Butuh Pendamping >1, Rumah Sudah Aman).
-  - Tabel antrean prioritas evakuasi terurut dari skor tertinggi, dilengkapi kolom *Public Dispatch Note* humanis (misal: *"Butuh 2 relawan & papan ramp portabel untuk menuruni undakan 20 cm"*).
-- **Dasbor BPBD & Mitra CSR:**
-  - Analitik agregat Before-After wilayah (persentase penurunan risiko lingkungan).
-  - Tabel alokasi intervensi barang logistik dengan estimasi biaya IDR dan status pendanaan CSR (Ramp Kayu/Plat, Siku L-Bracket Lemari, Plat Penutup Got).
+### 5.3 Dashboard Pengurus RT (`/dashboard/rt`), Laporan Kelurahan (`/laporan/kelurahan/[token]`) & BPBD (`/dashboard/bpbd`)
+- Menggunakan permukaan bersih `#FBFBFB` / `#FFFFFF`, border `#E4E2F2`, header identitas `#4330AB`, dan indikator risiko semantik (`#DC2626` kritis, `#D97706` sedang, `#166534` aman).
+- **Privasi Ketat (*Privacy-by-Design*):** Peta jalan Leaflet RT, tabel antrean evakuasi, dan tautan laporan WhatsApp Kelurahan **hanya** menampilkan `Kode Rumah`, `Alamat Jalan`, `Skor Kesiapan`, dan `Kebutuhan Alat Evakuasi` (kursi roda, tandu, papan ramp, jumlah relawan), serta tidak pernah menampilkan foto mentah maupun catatan pribadi dalam kamar warga.
 
 ---
 
-## 6. Kamus UX Microcopy (Warga-able Translation)
+## 6. Kamus UX Microcopy (Bahasa Sehari-hari / Warga-able)
 
-Seluruh teks di antarmuka warga **wajib diterjemahkan** ke Bahasa Indonesia sehari-hari:
-
-| ❌ DILARANG (Istilah Developer/AI) | ✅ WAJIB Digunakan di UI Warga |
+| Istilah Teknis / Developer (DILARANG di UI Warga) | Terjemahan Ramah Warga (WAJIB Digunakan) |
 | :--- | :--- |
-| `Confidence Score: 0.92` | *(Sembunyikan dari warga, gunakan sebagai filter internal >= 0.75)* |
-| `Human-in-the-Loop Validation` | **"Cek Ulang Temuan AI"** / **"Apakah benda ini benar ada di kamar?"** |
-| `Deterministic Triage Engine` | **"Perhitungan Jalur Aman Resmi BNPB"** |
-| `S_priority: 75.5 (CRITICAL)` | **"Prioritas Utama Evakuasi (Merah - Nilai 75.5/100)"** |
+| `Confidence Score: 0.92` | *(Disembunyikan dari warga, hanya filter internal)* |
+| `Human-in-the-Loop Validation` | **"Cek Ulang Temuan"** / **"Apakah benda ini benar ada di kamar?"** |
+| `Zero-Retention Image Processing` | **"Foto diproses di HP Anda, lalu langsung dihapus"** |
+| `S_priority: 85 (SAFE)` | **"Skor Kesiapan Rumah: 85% (Aman & terdata)"** |
 | `HAZ_OUT_STEP_NO_RAMP` | **"Undakan Tangga Teras Tanpa Papan Miring (Ramp)"** |
-| `BED_UNDER_GLASS_WINDOW` | **"Kasur Menempel Jendela Kaca Lebar (Rawan Pecah)"** |
-| `Before vs After Mitigation Delta` | **"Penurunan Risiko Setelah Rumah Dirapikan"** |
+| `BED_UNDER_GLASS_WINDOW` | **"Kasur Dekat Jendela Kaca Lebar (Rawan Pecah)"** |
 | `Fallback Mode Active` | **"Koneksi sedang padat. Menampilkan panduan standar BNPB."** |
 
 ---
 
-## 7. Standar Aksesibilitas Lansia & Inklusivitas (WCAG 2.1 AA Checklist)
+## 7. Standar Aksesibilitas & Gerak (WCAG 2.1 AA Checklist)
 
-1. **Touch Targets:** Seluruh tombol dan area klik minimal **`48px × 48px`** (ideal `52px` untuk jempol lansia).
-2. **Kontras Teks:** Teks `#0b0f10` di atas kanvas terang `#fbfbfb` atau `#f1f0eb` menghasilkan rasio kontras **13.5:1** (jauh melampaui standar minimum 4.5:1).
-3. **Pencegahan Disorientasi (Vestibular Disorders):**
-   - Mendukung penuh `@media (prefers-reduced-motion: reduce)`.
-   - Tidak ada efek goyang (*shake*), *scroll-jacking*, atau video autoplay yang bising.
-4. **Kejelasan Pembaca Layar (*Screen Readers*):**
-   - Setiap elemen interaktif memiliki atribut `aria-label` yang bermakna.
-   - Status Before-After menggunakan `aria-live="polite"` agar perubahan skor terbaca oleh penyandang tunanetra.
+1. **Ukuran Teks & Keterbacaan:** Font `Atkinson Hyperlegible Next`, teks isi minimal `18px` dengan `line-height: 1.6`.
+2. **Target Sentuh (Tap Targets):** Seluruh tombol, menu mobile, dan kontrol input minimal **`48px`** tinggi (CTA Hero & Banner `56px`, tautan daftar footer minimal `44px`), selalu berlabel teks jelas.
+3. **Fokus Keyboard:** Wajib terlihat tegas menggunakan `:focus-visible { outline: 3px solid #A21CAD; outline-offset: 3px }`.
+4. **Animasi Tenang & Ramah Lansia:**
+   - **Dilarang** memakai animasi berkedip, berdenyut (*pulse*), berputar terus-menerus, atau *scroll-jacking*.
+   - Animasi masuk halaman dibatasi hanya *fade-up* lembut satu kali saat elemen masuk layar (`opacity: 0 -> 1`, `translateY(18px -> 0)`, durasi maksimal `500ms ease-out` via `IntersectionObserver` threshold `0.12`).
+   - Wajib mematikan seluruh transisi dan pergeseran ketika `@media (prefers-reduced-motion: reduce)` aktif (`transition: none !important; scroll-behavior: auto !important`).
+5. **Gambar & Alternatif Visual:** Seluruh foto dokumenter wajib memiliki atribut `alt` deskriptif Bahasa Indonesia. Jika foto asli belum tersedia, gunakan blok `.ph` bergradien `#DDD6FF` ke `#F6D6F8` dengan label jelas.
