@@ -10,9 +10,54 @@ import {
 } from "@/components/dashboard/DashboardLayout";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { MaterialIcon } from "@/components/dashboard/MaterialIcon";
+import { getHazardByCode } from "@/lib/hazard-catalog";
+import { calculateDeterministicTriage } from "@/lib/triage-engine";
+import type { ConfirmedHazard, VulnerableCategory } from "@/lib/contracts";
 
 const MAX_FILE_BYTES = 12 * 1024 * 1024; // 12 MB
+const MAX_UPLOAD_DIMENSION = 1600;
 const LOCAL_STORAGE_CACHE_KEY = "kawal_ai_household_offline_cache_v2";
+
+async function compressPhotoForUpload(file: File): Promise<File> {
+  if (typeof window === "undefined" || file.size <= 700 * 1024) {
+    return file;
+  }
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("Image decode failed"));
+      el.src = objectUrl;
+    });
+
+    const scale = Math.min(
+      1,
+      MAX_UPLOAD_DIMENSION / Math.max(img.naturalWidth || 1, img.naturalHeight || 1)
+    );
+    const width = Math.max(1, Math.round(img.naturalWidth * scale));
+    const height = Math.max(1, Math.round(img.naturalHeight * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return file;
+    ctx.drawImage(img, 0, 0, width, height);
+
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/jpeg", 0.82)
+    );
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], file.name.replace(/\.[^.]+$/, ".jpg") || "foto.jpg", {
+      type: "image/jpeg",
+    });
+  } catch {
+    return file;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
 
 interface HouseholdContext {
   id: string;
@@ -33,6 +78,9 @@ interface FindingItem {
   zone: "KAMAR" | "TERAS";
   label: string;
   detail: string;
+  mitigation?: string;
+  timeEstimate?: string;
+  riskLevel?: "HIGH" | "MEDIUM" | "LOW";
   weight: number;
   checked: boolean;
 }
@@ -40,8 +88,25 @@ interface FindingItem {
 interface InspectionResult {
   noteId: string;
   score: number;
+  observationNote: string;
+  personalMessage: string;
+  priorityActions: string[];
+  isFallback: boolean;
   findings: FindingItem[];
   saved: boolean;
+}
+
+function mapVulnerabilityToCategory(
+  vulnerabilityType?: string
+): VulnerableCategory {
+  if (
+    vulnerabilityType === "KURSI_RODA" ||
+    vulnerabilityType === "BEDRIDDEN" ||
+    vulnerabilityType === "GANGGUAN_PENGLIHATAN"
+  ) {
+    return "FULL_WHEELCHAIR_OR_BLIND";
+  }
+  return "ELDERLY_CANE_OR_DEAF";
 }
 
 interface PeriksaClientProps {
@@ -238,9 +303,14 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
     setIsSubmitting(true);
 
     try {
+      const [kamarUpload, terasUpload] = await Promise.all([
+        compressPhotoForUpload(kamarPhoto.file),
+        compressPhotoForUpload(terasPhoto.file),
+      ]);
+
       const formData = new FormData();
-      formData.append("kamar_foto", kamarPhoto.file);
-      formData.append("teras_foto", terasPhoto.file);
+      formData.append("kamar_foto", kamarUpload);
+      formData.append("teras_foto", terasUpload);
       if (household?.id) formData.append("household_id", household.id);
       if (household?.familyCode) {
         formData.append("family_code", household.familyCode);
@@ -276,6 +346,9 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
               zone: "KAMAR" | "TERAS";
               label: string;
               detail: string;
+              mitigation?: string;
+              timeEstimate?: string;
+              riskLevel?: "HIGH" | "MEDIUM" | "LOW";
               weight: number;
             }) => ({
               ...item,
@@ -287,6 +360,12 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
       setResult({
         noteId: String(data.noteId || ""),
         score: Number(data.score ?? 50),
+        observationNote: String(data.observationNote || ""),
+        personalMessage: String(data.personalMessage || ""),
+        priorityActions: Array.isArray(data.priorityActions)
+          ? data.priorityActions
+          : [],
+        isFallback: Boolean(data.isFallback),
         findings,
         saved: false,
       });
@@ -306,20 +385,34 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
       const nextFindings = prev.findings.map((item, idx) =>
         idx === index ? { ...item, checked: !item.checked } : item
       );
-      const checkedCount = nextFindings.filter((f) => f.checked).length;
-      const baseScore =
-        household?.vulnerabilityType === "KURSI_RODA" ||
-        household?.vulnerabilityType === "BEDRIDDEN"
-          ? 36
-          : 20;
-      const nextScore = Math.min(
-        95,
-        Math.max(12, baseScore + checkedCount * 18)
-      );
+
+      // Hitung ulang skor secara deterministik memakai rumus resmi BNPB
+      const confirmedPayload: ConfirmedHazard[] = nextFindings
+        .map((f) => {
+          const cat = getHazardByCode(f.code);
+          if (!cat) return null;
+          return {
+            hazard_code: cat.code,
+            zone: cat.zone,
+            confidence: 0.9,
+            visual_evidence: f.detail || cat.name_id,
+            confirmed: f.checked,
+            is_resolved: false,
+            catalog_data: cat,
+          } as ConfirmedHazard;
+        })
+        .filter((x): x is ConfirmedHazard => x !== null);
+
+      const triage = calculateDeterministicTriage({
+        category: mapVulnerabilityToCategory(household?.vulnerabilityType),
+        healthyHelpersCount: household?.companionCount ?? 1,
+        confirmedHazards: confirmedPayload,
+      });
+
       return {
         ...prev,
         findings: nextFindings,
-        score: nextScore,
+        score: Math.round(triage.finalScore),
         saved: false,
       };
     });
@@ -518,6 +611,12 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
                   <span>{scoreStatus.label}</span>
                 </span>
               </div>
+
+              {result.observationNote && (
+                <p className="p-4 rounded-[14px] bg-[#FBFBFB] border border-[#E4E2F2] text-[18px] text-[#1C1A27]">
+                  {result.observationNote}
+                </p>
+              )}
             </section>
 
             <section
@@ -532,56 +631,110 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
                   Cek Ulang Temuan di Rumah Anda
                 </h2>
                 <p className="text-[18px] text-[#474553]">
-                  Biarkan tercentang jika benda atau kondisi ini memang ada di
-                  rumah. Lepas centang jika tidak sesuai.
+                  {result.findings.length > 0
+                    ? "Biarkan tercentang jika benda atau kondisi ini memang ada di rumah. Lepas centang jika tidak sesuai."
+                    : "Tidak ditemukan rintangan berbahaya yang menonjol pada kedua foto rumah Anda."}
                 </p>
               </div>
 
-              <div className="space-y-3">
-                {result.findings.map((item, idx) => (
-                  <label
-                    key={`${item.code}-${idx}`}
-                    className={`min-h-[76px] p-4 rounded-[16px] border-2 flex items-start gap-4 cursor-pointer focus-within:outline-[3px] focus-within:outline-[#A21CAD] focus-within:outline-offset-[2px] ${
-                      item.checked
-                        ? "border-[#4330AB] bg-[#F1EEFF]/60"
-                        : "border-[#E4E2F2] bg-[#FBFBFB]"
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={item.checked}
-                      onChange={() => handleToggleFinding(idx)}
-                      className="sr-only"
-                    />
-                    <span
-                      aria-hidden="true"
-                      className={`w-9 h-9 rounded-[10px] border-2 grid place-items-center shrink-0 mt-0.5 ${
+              {result.findings.length > 0 && (
+                <div className="space-y-3">
+                  {result.findings.map((item, idx) => (
+                    <label
+                      key={`${item.code}-${idx}`}
+                      className={`min-h-[76px] p-4 rounded-[16px] border-2 flex items-start gap-4 cursor-pointer focus-within:outline-[3px] focus-within:outline-[#A21CAD] focus-within:outline-offset-[2px] ${
                         item.checked
-                          ? "bg-[#4330AB] border-[#4330AB] text-white"
-                          : "bg-white border-[#474553] text-transparent"
+                          ? "border-[#4330AB] bg-[#F1EEFF]/60"
+                          : "border-[#E4E2F2] bg-[#FBFBFB]"
                       }`}
                     >
-                      <MaterialIcon name="check" className="text-[24px]" />
-                    </span>
-                    <div className="flex-1 min-w-0">
-                      <span className="inline-block text-[14px] font-bold text-[#4330AB] mb-0.5">
-                        {item.zone === "TERAS"
-                          ? "Teras, Pintu & Gang"
-                          : "Kamar Tidur"}
+                      <input
+                        type="checkbox"
+                        checked={item.checked}
+                        onChange={() => handleToggleFinding(idx)}
+                        className="sr-only"
+                      />
+                      <span
+                        aria-hidden="true"
+                        className={`w-9 h-9 rounded-[10px] border-2 grid place-items-center shrink-0 mt-0.5 ${
+                          item.checked
+                            ? "bg-[#4330AB] border-[#4330AB] text-white"
+                            : "bg-white border-[#474553] text-transparent"
+                        }`}
+                      >
+                        <MaterialIcon name="check" className="text-[24px]" />
                       </span>
-                      <span className="block text-[18px] font-bold text-[#1C1A27] leading-snug">
-                        {item.label}
-                      </span>
-                      {item.detail && item.detail !== item.label && (
-                        <span className="block text-[17px] text-[#474553] mt-1 leading-snug">
-                          {item.detail}
+                      <div className="flex-1 min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-[14px] font-bold text-[#4330AB]">
+                            {item.zone === "TERAS"
+                              ? "Teras, Pintu & Gang"
+                              : "Kamar Tidur"}
+                          </span>
+                          {item.riskLevel === "HIGH" && (
+                            <span className="px-2.5 py-0.5 rounded-full bg-[#FEE2E2] text-[#991B1B] text-[13px] font-bold">
+                              Prioritas Tinggi
+                            </span>
+                          )}
+                          {item.timeEstimate && (
+                            <span className="text-[14px] text-[#474553]">
+                              &bull; Estimasi {item.timeEstimate}
+                            </span>
+                          )}
+                        </div>
+                        <span className="block text-[18px] font-bold text-[#1C1A27] leading-snug">
+                          {item.label}
                         </span>
-                      )}
-                    </div>
-                  </label>
-                ))}
-              </div>
+                        {item.detail && item.detail !== item.label && (
+                          <span className="block text-[17px] text-[#474553] leading-snug">
+                            {item.detail}
+                          </span>
+                        )}
+                        {item.mitigation && (
+                          <span className="block text-[16px] text-[#166534] bg-[#ECF7EE] border border-[#B7E0C0] rounded-[12px] px-3 py-2 mt-1.5 font-semibold leading-snug">
+                            Saran perbaikan: {item.mitigation}
+                          </span>
+                        )}
+                      </div>
+                    </label>
+                  ))}
+                </div>
+              )}
             </section>
+
+            {result.priorityActions.length > 0 && (
+              <section
+                aria-labelledby="saran-prioritas-heading"
+                className="bg-white rounded-[20px] border border-[#E4E2F2] p-6 space-y-3"
+              >
+                <h2
+                  id="saran-prioritas-heading"
+                  className="text-[22px] font-bold text-[#1C1A27]"
+                >
+                  3 Langkah Perbaikan Prioritas
+                </h2>
+                {result.personalMessage && (
+                  <p className="text-[18px] text-[#474553]">
+                    {result.personalMessage}
+                  </p>
+                )}
+                <ol className="space-y-2.5 list-none p-0 m-0">
+                  {result.priorityActions.map((step, i) => (
+                    <li
+                      key={i}
+                      className="p-3.5 rounded-[14px] bg-[#FBFBFB] border border-[#E4E2F2] flex items-start gap-3"
+                    >
+                      <span className="w-8 h-8 rounded-full bg-[#4330AB] text-white font-bold text-[15px] grid place-items-center shrink-0 mt-0.5">
+                        {i + 1}
+                      </span>
+                      <span className="text-[18px] text-[#1C1A27] leading-snug">
+                        {step}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            )}
 
             {formError && (
               <div
