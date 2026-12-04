@@ -1,7 +1,7 @@
 // components/warga/WargaSettingsPanel.tsx
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DashboardWidget } from "@/components/dashboard/DashboardWidget";
 import { MaterialIcon } from "@/components/dashboard/MaterialIcon";
@@ -79,7 +79,9 @@ export function WargaSettingsPanel({
   const [profileError, setProfileError] = useState<string | null>(null);
 
   // State Ubah Kata Sandi / PIN Keluarga
-  const [hasPin, setHasPin] = useState(Boolean(household?.hasPin));
+  const [pinSyncOverride, setPinSyncOverride] = useState<boolean | null>(null);
+  const hasPin =
+    pinSyncOverride !== null ? pinSyncOverride : Boolean(household?.hasPin);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -97,6 +99,25 @@ export function WargaSettingsPanel({
   const [confirmRevoke, setConfirmRevoke] = useState(false);
   const [revokingDevices, setRevokingDevices] = useState(false);
   const [securityMsg, setSecurityMsg] = useState<string | null>(null);
+
+  // Sinkronkan status hasPin aktual dari server agar state lokal tidak kedaluwarsa
+  useEffect(() => {
+    if (!household?.id || !isOnline) return;
+    let active = true;
+    fetch("/api/household/settings", { method: "GET" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data?.household) return;
+        const serverHasPin = Boolean(data.household.hasPin);
+        setPinSyncOverride(serverHasPin);
+      })
+      .catch(() => {
+        // Abaikan jika offline / gagal memuat sinkronisasi awal
+      });
+    return () => {
+      active = false;
+    };
+  }, [household?.id, isOnline]);
 
   if (!household) {
     return (
@@ -201,7 +222,7 @@ export function WargaSettingsPanel({
           normalizeDisabilityProfile(data.household.vulnerabilityType)
         );
         setCompanionCount(data.household.companionCount ?? companionCount);
-        setHasPin(Boolean(data.household.hasPin));
+        setPinSyncOverride(Boolean(data.household.hasPin));
         onHouseholdUpdated(data.household);
       }
 
@@ -242,9 +263,9 @@ export function WargaSettingsPanel({
       return;
     }
 
-    if (!/^[A-Za-z0-9!@#$%^&*._-]+$/.test(cleanNew)) {
+    if (!/^[^\s]+$/.test(cleanNew)) {
       setPasswordError(
-        "Gunakan huruf, angka, atau simbol standar tanpa spasi."
+        "Kata sandi / PIN tidak boleh mengandung spasi."
       );
       return;
     }
@@ -269,6 +290,10 @@ export function WargaSettingsPanel({
 
       const data = await res.json();
       if (!res.ok || !data?.success) {
+        if (data?.requiresCurrentPassword) {
+          setPinSyncOverride(true);
+          onHouseholdUpdated({ ...household, hasPin: true });
+        }
         setPasswordError(
           data?.error || "Gagal memperbarui kata sandi / PIN keluarga."
         );
@@ -276,7 +301,7 @@ export function WargaSettingsPanel({
         return;
       }
 
-      setHasPin(true);
+      setPinSyncOverride(true);
       saveFamilyPinHint(household.familyCode, cleanNew);
       setCurrentPassword("");
       setNewPassword("");
@@ -286,7 +311,6 @@ export function WargaSettingsPanel({
       setPasswordSuccess(
         data.message || "Kata sandi / PIN keluarga berhasil diperbarui."
       );
-      router.refresh();
     } catch {
       setPasswordError(
         "Kendala koneksi saat mengubah kata sandi / PIN. Silakan coba lagi."
@@ -333,7 +357,7 @@ export function WargaSettingsPanel({
         return;
       }
 
-      setHasPin(false);
+      setPinSyncOverride(false);
       clearFamilyPinHint(household.familyCode);
       setCurrentPassword("");
       setNewPassword("");
@@ -343,7 +367,6 @@ export function WargaSettingsPanel({
       setPasswordSuccess(
         data.message || "Kata sandi / PIN keluarga berhasil dinonaktifkan."
       );
-      router.refresh();
     } catch {
       setPasswordError("Kendala koneksi saat memproses permintaan.");
     } finally {

@@ -266,6 +266,7 @@ export function WargaHomeClient({
 
     const hydrate = async () => {
       let cachedName = "";
+      let cachedHouseholdFromStorage: WargaHousehold | null = null;
       try {
         const raw = localStorage.getItem(LOCAL_STORAGE_CACHE_KEY);
         if (raw) {
@@ -273,6 +274,9 @@ export function WargaHomeClient({
           if (parsed?.household?.familyName) {
             cachedName = String(parsed.household.familyName);
             if (active) setFamilyDisplayName(cachedName);
+          }
+          if (parsed?.household?.familyCode) {
+            cachedHouseholdFromStorage = parsed.household;
           }
           if (!initialHousehold && parsed?.household && active) {
             setHousehold(parsed.household);
@@ -316,11 +320,23 @@ export function WargaHomeClient({
         return;
       }
 
+      if (cachedHouseholdFromStorage?.hasPin) {
+        if (active) setBootLoading(false);
+        return;
+      }
+
       try {
         const res = await fetch("/api/household/init", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({}),
+          body: JSON.stringify(
+            cachedHouseholdFromStorage?.familyCode
+              ? {
+                  familyCode: cachedHouseholdFromStorage.familyCode,
+                  householdId: cachedHouseholdFromStorage.id,
+                }
+              : {}
+          ),
         });
         const data = await res.json();
         if (data?.household && active) {

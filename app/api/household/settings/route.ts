@@ -11,6 +11,7 @@ import {
   DEVICE_COOKIE_NAME,
   DeviceSessionPayload,
   hashSecret,
+  signToken,
   verifySecret,
   verifyToken,
 } from "@/lib/auth-security";
@@ -61,8 +62,8 @@ const UpdatePasswordSchema = z
       .min(4, "Kata sandi / PIN baru minimal 4 karakter.")
       .max(16, "Kata sandi / PIN baru maksimal 16 karakter.")
       .regex(
-        /^[A-Za-z0-9!@#$%^&*._-]+$/,
-        "Gunakan huruf, angka, atau simbol standar tanpa spasi."
+        /^[^\s]+$/,
+        "Kata sandi / PIN tidak boleh mengandung spasi."
       ),
     confirmPassword: z.string().trim(),
   })
@@ -85,9 +86,18 @@ async function getAuthenticatedHousehold() {
     };
   }
 
-  const household = await householdRepository.findHouseholdById(
+  let household = await householdRepository.findHouseholdById(
     session.householdId
   );
+  if (!household && session.familyCode) {
+    household = await householdRepository.findHouseholdByCode(session.familyCode);
+    if (!household) {
+      household = await householdRepository.findOrCreateHousehold({
+        householdId: session.householdId,
+        familyCode: session.familyCode,
+      });
+    }
+  }
   if (!household) {
     return {
       error: NextResponse.json(
@@ -95,6 +105,21 @@ async function getAuthenticatedHousehold() {
         { status: 404 }
       ),
     };
+  }
+
+  if (household.id !== session.householdId) {
+    const refreshedToken = signToken<DeviceSessionPayload>({
+      householdId: household.id,
+      familyCode: household.familyCode,
+      sessionVersion: household.sessionVersion,
+      isPrimary: session.isPrimary,
+    });
+    cookieStore.set(DEVICE_COOKIE_NAME, refreshedToken, {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 90,
+    });
   }
 
   if (!session.isPrimary && session.sessionVersion < household.sessionVersion) {
@@ -181,6 +206,7 @@ export async function PATCH(req: Request) {
             {
               error:
                 "Masukkan kata sandi / PIN saat ini terlebih dahulu demi keamanan.",
+              requiresCurrentPassword: true,
             },
             { status: 400 }
           );
@@ -189,7 +215,10 @@ export async function PATCH(req: Request) {
         const matches = verifySecret(currentInput, household.pinHash);
         if (!matches) {
           return NextResponse.json(
-            { error: "Kata sandi / PIN saat ini belum cocok." },
+            {
+              error: "Kata sandi / PIN saat ini belum cocok.",
+              requiresCurrentPassword: true,
+            },
             { status: 401 }
           );
         }
