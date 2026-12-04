@@ -1,7 +1,13 @@
 // app/dashboard/rt/RtDashboardClient.tsx
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -16,12 +22,17 @@ import { StatCard } from "@/components/dashboard/StatCard";
 import { DashboardWidget } from "@/components/dashboard/DashboardWidget";
 import { MaterialIcon } from "@/components/dashboard/MaterialIcon";
 import { AccessibilityBar } from "@/components/warga/AccessibilityBar";
+import { OfflineStatusBanner } from "@/components/pwa/OfflineStatusBanner";
 import {
   useEmergency,
   type CitizenCheckinStatus,
 } from "@/contexts/EmergencyContext";
+import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { getDisabilityProfileMeta } from "@/lib/disability-profile";
+import { showSystemEmergencyNotification } from "@/lib/notifications";
 import { speakText } from "@/lib/speech";
+
+const RT_HOUSEHOLDS_CACHE_KEY = "sikawal_rt_households_cache_v1";
 
 const RtInteractiveMap = dynamic(
   () => import("@/components/rt/RtInteractiveMap"),
@@ -113,6 +124,33 @@ function getPublicDispatchNoteForHousehold(item: SanitizedRtHouseholdItem): stri
   return `${meta.volunteerDispatchNote} (${helperNote})`;
 }
 
+const EMPTY_RT_CACHE: SanitizedRtHouseholdItem[] = [];
+let lastRtCacheRaw: string | null = null;
+let lastRtCacheParsed: SanitizedRtHouseholdItem[] = EMPTY_RT_CACHE;
+
+function getRtCacheSnapshot(): SanitizedRtHouseholdItem[] {
+  if (typeof window === "undefined") return EMPTY_RT_CACHE;
+  try {
+    const raw = window.localStorage.getItem(RT_HOUSEHOLDS_CACHE_KEY);
+    if (!raw) return EMPTY_RT_CACHE;
+    if (raw === lastRtCacheRaw) return lastRtCacheParsed;
+    const parsed = JSON.parse(raw);
+    lastRtCacheRaw = raw;
+    lastRtCacheParsed = Array.isArray(parsed) ? parsed : EMPTY_RT_CACHE;
+    return lastRtCacheParsed;
+  } catch {
+    return EMPTY_RT_CACHE;
+  }
+}
+
+function getServerRtCacheSnapshot(): SanitizedRtHouseholdItem[] {
+  return EMPTY_RT_CACHE;
+}
+
+function subscribeRtCache(): () => void {
+  return () => {};
+}
+
 function isEstimatedCoordinate(item: SanitizedRtHouseholdItem): boolean {
   const nearFallbackCenter =
     Math.abs(item.latitude - -7.3135) < 0.00055 &&
@@ -134,10 +172,30 @@ export function RtDashboardClient({
     deactivateEmergency,
     getCitizenCheckin,
   } = useEmergency();
+  const { isOnline } = useNetworkStatus();
   const [rtAlertInput, setRtAlertInput] = useState("");
+  const cachedRtHouseholds = useSyncExternalStore(
+    subscribeRtCache,
+    getRtCacheSnapshot,
+    getServerRtCacheSnapshot
+  );
 
-  const [households, setHouseholds] =
+  const [householdsState, setHouseholds] =
     useState<SanitizedRtHouseholdItem[]>(initialHouseholds);
+  const households =
+    householdsState.length > 0 ? householdsState : cachedRtHouseholds;
+
+  useEffect(() => {
+    if (typeof window === "undefined" || householdsState.length === 0) return;
+    try {
+      const raw = JSON.stringify(householdsState);
+      lastRtCacheRaw = raw;
+      lastRtCacheParsed = householdsState;
+      window.localStorage.setItem(RT_HOUSEHOLDS_CACHE_KEY, raw);
+    } catch {
+      // Ignore storage quota error
+    }
+  }, [householdsState]);
   const [quickFilter, setQuickFilter] = useState<MapQuickFilter>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedHouseholdId, setSelectedHouseholdId] = useState<string | null>(
@@ -415,6 +473,7 @@ export function RtDashboardClient({
           pageSummaryText={rtSpeechSummary}
         />
       }
+      topBanner={<OfflineStatusBanner isOnline={isOnline} />}
       statusPill={
         <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#ECF7EE] border border-[#B7E0C0] text-[#166534] text-[14px] font-bold">
           <MaterialIcon name="verified_user" className="text-[18px]" />
@@ -571,6 +630,10 @@ export function RtDashboardClient({
               type="button"
               onClick={() => {
                 triggerBmkgAuto();
+                void showSystemEmergencyNotification(
+                  "SIKAWAL: Simulasi Peringatan BMKG Aktif",
+                  "Peringatan dini gempa paralel telah dikirim ke seluruh perangkat warga."
+                );
                 setStatusNotice(
                   "Simulasi Peringatan BMKG (Otomatis Paralel) diaktifkan ke seluruh perangkat warga."
                 );
@@ -597,6 +660,11 @@ export function RtDashboardClient({
                 type="button"
                 onClick={() => {
                   triggerRtManual(rtAlertInput);
+                  void showSystemEmergencyNotification(
+                    `SIKAWAL: Peringatan Darurat ${official.areaCode}`,
+                    rtAlertInput.trim() ||
+                      "Relawan RT bersiaga. Segera lakukan evakuasi aman."
+                  );
                   setStatusNotice(
                     "Peringatan Darurat RT (Lokal) berhasil dikirim ke mode warga."
                   );

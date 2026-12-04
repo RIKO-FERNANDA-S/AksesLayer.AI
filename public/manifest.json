@@ -3,6 +3,7 @@
   "short_name": "SIKAWAL",
   "description": "Sistem Kesiapsiagaan Warga Rentan & Evakuasi Lokal berbasis standar BNPB & PUPR.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#FBFBFB",
   "theme_color": "#4330AB",

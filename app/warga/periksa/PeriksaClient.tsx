@@ -15,6 +15,9 @@ import {
   EmergencyActiveBanner,
   saveAdaptiveSopOfflineCache,
 } from "@/components/warga/EmergencyActiveBanner";
+import { OfflineStatusBanner } from "@/components/pwa/OfflineStatusBanner";
+import { useNetworkStatus } from "@/hooks/useNetworkStatus";
+import { useOfflineActionQueue } from "@/lib/offline-queue";
 import { getHazardByCode } from "@/lib/hazard-catalog";
 import { calculateDeterministicTriage } from "@/lib/triage-engine";
 import {
@@ -141,7 +144,8 @@ function getScoreStatus(score: number) {
 
 export function PeriksaClient({ household }: PeriksaClientProps) {
   const router = useRouter();
-  const [isOnline, setIsOnline] = useState(true);
+  const { isOnline } = useNetworkStatus();
+  const offlineQueue = useOfflineActionQueue();
   const [loggingOut, setLoggingOut] = useState(false);
 
   // State foto lokal (tidak memicu pemeriksaan otomatis)
@@ -171,17 +175,6 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
   // Refs untuk memastikan revokeObjectURL dipanggil saat unmount
   const kamarUrlRef = useRef<string | null>(null);
   const terasUrlRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    const syncOnline = () => setIsOnline(navigator.onLine);
-    syncOnline();
-    window.addEventListener("online", syncOnline);
-    window.addEventListener("offline", syncOnline);
-    return () => {
-      window.removeEventListener("online", syncOnline);
-      window.removeEventListener("offline", syncOnline);
-    };
-  }, []);
 
   useEffect(() => {
     return () => {
@@ -365,6 +358,25 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
           ? data.adaptiveSop
           : profileMeta.baseAdaptiveSop;
       saveAdaptiveSopOfflineCache(nextAdaptiveSop);
+
+      // Simpan skor terbaru ke cache offline keluarga
+      try {
+        const rawCache = window.localStorage.getItem(LOCAL_STORAGE_CACHE_KEY);
+        const parsedCache = rawCache ? JSON.parse(rawCache) : {};
+        window.localStorage.setItem(
+          LOCAL_STORAGE_CACHE_KEY,
+          JSON.stringify({
+            ...parsedCache,
+            household: {
+              ...(parsedCache?.household || household || {}),
+              latestScore: Number(data.score ?? 50),
+            },
+            updatedAt: new Date().toISOString(),
+          })
+        );
+      } catch {
+        // Ignore storage error
+      }
 
       setResult({
         noteId: String(data.noteId || ""),
@@ -578,20 +590,10 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
         )
       }
       topBanner={
-        !isOnline ? (
-          <div
-            role="status"
-            className="bg-[#FEF3C7] border-t border-[#D97706] px-4 sm:px-6 lg:px-8 py-2.5"
-          >
-            <p className="text-[16px] font-bold text-[#92400E] flex items-center gap-2">
-              <MaterialIcon name="wifi_off" className="text-[20px] shrink-0" />
-              <span>
-                Internet sedang putus. Anda masih bisa memilih foto dan
-                mengirimnya saat sinyal kembali aktif.
-              </span>
-            </p>
-          </div>
-        ) : undefined
+        <OfflineStatusBanner
+          isOnline={isOnline}
+          pendingCount={offlineQueue.length}
+        />
       }
     >
       <div className="max-w-[780px] space-y-6 text-[18px] leading-[1.6]">

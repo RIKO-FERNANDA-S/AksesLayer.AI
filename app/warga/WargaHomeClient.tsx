@@ -24,6 +24,15 @@ import {
   EmergencyActiveBanner,
   saveAdaptiveSopOfflineCache,
 } from "@/components/warga/EmergencyActiveBanner";
+import { NotificationSoftPromptCard } from "@/components/warga/NotificationSoftPromptCard";
+import { OfflineStatusBanner } from "@/components/pwa/OfflineStatusBanner";
+import { useEmergency } from "@/contexts/EmergencyContext";
+import { useNetworkStatus } from "@/hooks/useNetworkStatus";
+import {
+  enqueueOfflineAction,
+  flushOfflineActionQueue,
+  useOfflineActionQueue,
+} from "@/lib/offline-queue";
 import {
   getDisabilityProfileMeta,
   mapProfileToVulnerableCategory,
@@ -192,7 +201,10 @@ export function WargaHomeClient({
   );
   const [searchQuery, setSearchQuery] = useState("");
 
-  const [isOnline, setIsOnline] = useState(true);
+  const { isOnline } = useNetworkStatus();
+  const offlineQueue = useOfflineActionQueue();
+  const { setCitizenCheckin } = useEmergency();
+  const [syncStatusMsg, setSyncStatusMsg] = useState<string | null>(null);
   const [bootLoading, setBootLoading] = useState(!initialHousehold);
 
   // Dual-zone camera state
@@ -225,16 +237,23 @@ export function WargaHomeClient({
   const [securityMsg, setSecurityMsg] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
 
+  // Sinkronisasi otomatis antrean aksi offline saat internet kembali aktif
   useEffect(() => {
-    const syncOnline = () => setIsOnline(navigator.onLine);
-    syncOnline();
-    window.addEventListener("online", syncOnline);
-    window.addEventListener("offline", syncOnline);
+    if (!isOnline || offlineQueue.length === 0) return;
+    let active = true;
+    void flushOfflineActionQueue({
+      onCheckinSynced: (code, status, addr) => {
+        setCitizenCheckin(code, status, addr);
+      },
+    }).then((synced) => {
+      if (active && synced > 0) {
+        setSyncStatusMsg("Data luring berhasil tersinkronisasi");
+      }
+    });
     return () => {
-      window.removeEventListener("online", syncOnline);
-      window.removeEventListener("offline", syncOnline);
+      active = false;
     };
-  }, []);
+  }, [isOnline, offlineQueue.length, setCitizenCheckin]);
 
   useEffect(() => {
     let active = true;
@@ -630,7 +649,7 @@ export function WargaHomeClient({
 
       if (isOnline) {
         try {
-          await fetch("/api/notes", {
+          const res = await fetch("/api/notes", {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -639,10 +658,50 @@ export function WargaHomeClient({
               isResolved: allDone,
             }),
           });
+          if (!res.ok) {
+            enqueueOfflineAction({
+              type: "TOGGLE_STEP",
+              householdId: household.id,
+              familyCode: household.familyCode,
+              noteId: latestNote.id,
+              stepIndex,
+              scoreAfter: nextScore,
+              isResolved: allDone,
+            });
+          }
         } catch {
-          // Offline-safe
+          enqueueOfflineAction({
+            type: "TOGGLE_STEP",
+            householdId: household.id,
+            familyCode: household.familyCode,
+            noteId: latestNote.id,
+            stepIndex,
+            scoreAfter: nextScore,
+            isResolved: allDone,
+          });
         }
+      } else {
+        setSyncStatusMsg(null);
+        enqueueOfflineAction({
+          type: "TOGGLE_STEP",
+          householdId: household.id,
+          familyCode: household.familyCode,
+          noteId: latestNote.id,
+          stepIndex,
+          scoreAfter: nextScore,
+          isResolved: allDone,
+        });
       }
+    } else if (!isOnline) {
+      setSyncStatusMsg(null);
+      enqueueOfflineAction({
+        type: "TOGGLE_STEP",
+        householdId: household.id,
+        familyCode: household.familyCode,
+        stepIndex,
+        scoreAfter: nextScore,
+        isResolved: allDone,
+      });
     }
   };
 
@@ -899,20 +958,11 @@ export function WargaHomeClient({
           )
         }
         topBanner={
-          !isOnline ? (
-            <div
-              role="status"
-              className="bg-[#FEF3C7] border-t border-[#D97706] px-4 sm:px-6 lg:px-8 py-2.5"
-            >
-              <p className="text-[15px] font-bold text-[#92400E] flex items-center gap-2">
-                <MaterialIcon name="wifi_off" className="text-[20px] shrink-0" />
-                <span>
-                  Internet sedang putus. Panduan aman 3 langkah &amp; catatan
-                  keluarga tetap bisa dibaca tanpa sinyal.
-                </span>
-              </p>
-            </div>
-          ) : undefined
+          <OfflineStatusBanner
+            isOnline={isOnline}
+            pendingCount={offlineQueue.length}
+            syncStatusMessage={syncStatusMsg}
+          />
         }
       >
         {/* Mode Evakuasi Aktif (Paling Atas Saat Darurat Aktif) */}
@@ -1303,6 +1353,9 @@ export function WargaHomeClient({
                 </DashboardWidget>
               )}
             </div>
+
+            {/* Soft-Prompt 2 Langkah Izin Notifikasi Peringatan Darurat */}
+            <NotificationSoftPromptCard />
           </>
         ) : section === "cek-foto" ? (
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
@@ -1448,6 +1501,18 @@ export function WargaHomeClient({
               }
             >
               <div className="space-y-4">
+                {offlineQueue.some((q) => q.type === "TOGGLE_STEP") && (
+                  <p
+                    role="status"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[14px] bg-[#FEF3C7] border border-[#D97706] text-[#92400E] text-[14px] font-bold"
+                  >
+                    <MaterialIcon name="schedule_send" className="text-[18px]" />
+                    <span>
+                      Tersimpan di perangkat (menunggu sinyal untuk kirim
+                      otomatis)
+                    </span>
+                  </p>
+                )}
                 <div className="h-3 rounded-full bg-[#EBE5F8] overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-all duration-300 ${risk.barClass}`}
@@ -1605,7 +1670,9 @@ export function WargaHomeClient({
             </DashboardWidget>
           </div>
         ) : section === "pengaturan" ? (
-          <WargaSettingsPanel
+          <div className="space-y-6">
+            <NotificationSoftPromptCard />
+            <WargaSettingsPanel
             key={household?.id || "empty"}
             household={household}
             isOnline={isOnline}
@@ -1634,6 +1701,7 @@ export function WargaHomeClient({
               }
             }}
           />
+          </div>
         ) : (
           /* section === "riwayat" */
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
