@@ -312,6 +312,7 @@ export function LoginClient() {
               type="button"
               role="tab"
               aria-selected={activeTab === "WARGA"}
+              data-voice-tab-desc="Masukkan Nomor HP atau Kode Rumah beserta PIN keluarga untuk membuka dasbor warga."
               onClick={() => handleSelectTab("WARGA")}
               className={`h-14 px-3 rounded-full font-bold text-[15px] sm:text-[16px] transition-colors cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px] ${
                 activeTab === "WARGA"
@@ -325,6 +326,7 @@ export function LoginClient() {
               type="button"
               role="tab"
               aria-selected={activeTab === "PETUGAS"}
+              data-voice-tab-desc="Masukkan ID Wilayah RT atau Instansi BPBD dan kata sandi petugas."
               onClick={() => handleSelectTab("PETUGAS")}
               className={`h-14 px-3 rounded-full font-bold text-[15px] sm:text-[16px] transition-colors cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px] ${
                 activeTab === "PETUGAS"

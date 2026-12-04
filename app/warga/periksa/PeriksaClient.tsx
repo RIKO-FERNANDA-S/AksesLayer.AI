@@ -636,6 +636,7 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
                 </h2>
                 <button
                   type="button"
+                  data-voice-skip-auto="true"
                   onClick={() =>
                     speakText(
                       `Skor risiko rumah Anda ${result.score} dari 100, status ${scoreStatus.label}. ${result.observationNote}`
@@ -728,6 +729,7 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
 
                         <button
                           type="button"
+                          data-voice-skip-auto="true"
                           onClick={() =>
                             speakText(
                               `${item.zone === "TERAS" ? "Area Teras dan Pintu" : "Area Kamar Tidur"}. ${item.label}. ${item.detail || ""}. ${item.mitigation ? "Saran perbaikan: " + item.mitigation : ""}`
@@ -818,6 +820,7 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
                   </div>
                   <button
                     type="button"
+                    data-voice-skip-auto="true"
                     onClick={() =>
                       speakText(
                         `Panduan evakuasi khusus untuk ${profileMeta.label}. ${result.adaptiveSop.join(". ")}`
@@ -972,6 +975,7 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
             <section
               ref={zone1Ref}
               aria-labelledby="zona-1-heading"
+              data-voice-section="Zona 1, Kamar Tidur. Ambil atau pilih foto posisi tempat tidur, lemari tinggi, dan jalan menuju pintu kamar."
               className={`bg-white rounded-[20px] border-2 p-5 sm:p-6 space-y-4 ${
                 missingZone === "kamar" || kamarError
                   ? "border-[#DC2626]"
@@ -1027,6 +1031,7 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <button
                     type="button"
+                    data-voice-label="Tombol Ambil Foto Kamar Tidur menggunakan kamera HP"
                     onClick={() => kamarCameraRef.current?.click()}
                     className="min-h-[56px] px-5 rounded-full bg-[#4330AB] hover:bg-[#312C68] text-white font-bold text-[18px] inline-flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[3px]"
                   >
@@ -1035,6 +1040,7 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
                   </button>
                   <button
                     type="button"
+                    data-voice-label="Tombol Pilih Foto Kamar Tidur dari Galeri"
                     onClick={() => kamarGalleryRef.current?.click()}
                     className="min-h-[56px] px-5 rounded-full border-2 border-[#4330AB] bg-white hover:bg-[#F1EEFF] text-[#4330AB] font-bold text-[18px] inline-flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[3px]"
                   >
@@ -1061,6 +1067,7 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
             <section
               ref={zone2Ref}
               aria-labelledby="zona-2-heading"
+              data-voice-section="Zona 2, Teras, Pintu dan Gang. Ambil atau pilih foto pintu keluar rumah, undakan teras, dan lebar jalan gang."
               className={`bg-white rounded-[20px] border-2 p-5 sm:p-6 space-y-4 ${
                 missingZone === "teras" || terasError
                   ? "border-[#DC2626]"
@@ -1116,6 +1123,7 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <button
                     type="button"
+                    data-voice-label="Tombol Ambil Foto Teras, Pintu dan Gang menggunakan kamera HP"
                     onClick={() => terasCameraRef.current?.click()}
                     className="min-h-[56px] px-5 rounded-full bg-[#4330AB] hover:bg-[#312C68] text-white font-bold text-[18px] inline-flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[3px]"
                   >
@@ -1124,6 +1132,7 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
                   </button>
                   <button
                     type="button"
+                    data-voice-label="Tombol Pilih Foto Teras, Pintu dan Gang dari Galeri"
                     onClick={() => terasGalleryRef.current?.click()}
                     className="min-h-[56px] px-5 rounded-full border-2 border-[#4330AB] bg-white hover:bg-[#F1EEFF] text-[#4330AB] font-bold text-[18px] inline-flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[3px]"
                   >
@@ -1147,7 +1156,10 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
             </section>
 
             {/* Penghitung Foto + Jaminan Privasi + Tombol Periksa Foto */}
-            <section className="bg-white rounded-[20px] border border-[#E4E2F2] p-5 sm:p-6 space-y-4">
+            <section
+              data-voice-section={`Bagian Kelengkapan Foto dan Kirim. Saat ini ${photoCount} dari 2 foto siap diperiksa. Foto akan dihapus otomatis setelah diperiksa.`}
+              className="bg-white rounded-[20px] border border-[#E4E2F2] p-5 sm:p-6 space-y-4"
+            >
               <div className="flex items-center justify-between gap-3">
                 <span className="text-[18px] font-bold text-[#1C1A27]">
                   Kelengkapan Foto

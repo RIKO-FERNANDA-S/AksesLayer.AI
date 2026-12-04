@@ -167,6 +167,7 @@ export function EmergencyActiveBanner({
       role="alert"
       aria-live="assertive"
       aria-labelledby="mode-evakuasi-aktif-heading"
+      data-voice-section={`Mode Evakuasi Darurat Aktif. ${emergency.message}`}
       className="rounded-[24px] border-4 border-[#FEF08A] bg-[#991B1B] text-white p-5 sm:p-6 space-y-5 shadow-lg"
     >
       {/* Header Status Darurat (Diam, Kontras Tinggi, Aman Epilepsi WCAG) */}
@@ -195,6 +196,7 @@ export function EmergencyActiveBanner({
 
         <button
           type="button"
+          data-voice-skip-auto="true"
           onClick={() => speakText(speechInstruction)}
           className="min-h-[56px] px-5 rounded-full bg-[#FEF08A] hover:bg-[#FDE047] text-[#111827] border-2 border-white font-extrabold text-[17px] inline-flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#FEF08A] focus-visible:outline-offset-[3px]"
         >

@@ -1,26 +1,16 @@
 // components/warga/AccessibilityBar.tsx
 "use client";
 
-import React, { useEffect, useState, useSyncExternalStore } from "react";
+import React, { useEffect, useState } from "react";
 import { MaterialIcon } from "@/components/dashboard/MaterialIcon";
+import {
+  applyAccessibilityToDocument,
+  saveAccessibilityPrefs,
+  SCALE_ORDER,
+  type TextScaleLevel,
+  useAccessibilityPrefs,
+} from "@/lib/accessibility-prefs";
 import { isSpeechSupported, speakText, stopSpeaking } from "@/lib/speech";
-
-const ACCESSIBILITY_STORAGE_KEY = "sikawal_accessibility_prefs_v1";
-const ACCESSIBILITY_SYNC_EVENT = "sikawal-accessibility-sync";
-
-export type TextScaleLevel = "normal" | "large" | "xlarge";
-
-interface AccessibilityPrefs {
-  textScale: TextScaleLevel;
-  highContrast: boolean;
-}
-
-const DEFAULT_PREFS: AccessibilityPrefs = {
-  textScale: "normal",
-  highContrast: false,
-};
-
-const SCALE_ORDER: TextScaleLevel[] = ["normal", "large", "xlarge"];
 
 const SCALE_LABELS: Record<TextScaleLevel, string> = {
   normal: "Normal",
@@ -28,83 +18,13 @@ const SCALE_LABELS: Record<TextScaleLevel, string> = {
   xlarge: "Ekstra Besar",
 };
 
-const SCALE_FONT_PX: Record<TextScaleLevel, string> = {
-  normal: "18px",
-  large: "20px",
-  xlarge: "22px",
-};
-
-let cachedRawPrefs: string | null = null;
-let cachedParsedPrefs: AccessibilityPrefs = DEFAULT_PREFS;
-
-function getPrefsSnapshot(): AccessibilityPrefs {
-  if (typeof window === "undefined") return DEFAULT_PREFS;
-  try {
-    const raw = window.localStorage.getItem(ACCESSIBILITY_STORAGE_KEY);
-    if (!raw) {
-      cachedRawPrefs = null;
-      cachedParsedPrefs = DEFAULT_PREFS;
-      return DEFAULT_PREFS;
-    }
-    if (raw === cachedRawPrefs) return cachedParsedPrefs;
-    const parsed = JSON.parse(raw) as Partial<AccessibilityPrefs>;
-    const textScale: TextScaleLevel = SCALE_ORDER.includes(
-      parsed.textScale as TextScaleLevel
-    )
-      ? (parsed.textScale as TextScaleLevel)
-      : "normal";
-    cachedRawPrefs = raw;
-    cachedParsedPrefs = {
-      textScale,
-      highContrast: Boolean(parsed.highContrast),
-    };
-    return cachedParsedPrefs;
-  } catch {
-    return DEFAULT_PREFS;
-  }
-}
-
-function getServerPrefsSnapshot(): AccessibilityPrefs {
-  return DEFAULT_PREFS;
-}
-
-function subscribePrefs(callback: () => void): () => void {
-  if (typeof window === "undefined") return () => {};
-  const onStorage = (e: StorageEvent) => {
-    if (e.key === ACCESSIBILITY_STORAGE_KEY) callback();
-  };
-  const onLocalSync = () => callback();
-  window.addEventListener("storage", onStorage);
-  window.addEventListener(ACCESSIBILITY_SYNC_EVENT, onLocalSync);
-  return () => {
-    window.removeEventListener("storage", onStorage);
-    window.removeEventListener(ACCESSIBILITY_SYNC_EVENT, onLocalSync);
-  };
-}
-
-function applyAccessibilityToDocument(prefs: AccessibilityPrefs) {
-  if (typeof document === "undefined") return;
-  const root = document.documentElement;
-  root.setAttribute("data-text-scale", prefs.textScale);
-  root.style.fontSize = SCALE_FONT_PX[prefs.textScale];
-  if (prefs.highContrast) {
-    root.classList.add("high-contrast");
-  } else {
-    root.classList.remove("high-contrast");
-  }
-}
-
 interface AccessibilityBarProps {
   /** Teks ringkasan halaman yang dibacakan ketika tombol "Bacakan" di bar ditekan */
   pageSummaryText?: string;
 }
 
 export function AccessibilityBar({ pageSummaryText }: AccessibilityBarProps) {
-  const prefs = useSyncExternalStore(
-    subscribePrefs,
-    getPrefsSnapshot,
-    getServerPrefsSnapshot
-  );
+  const prefs = useAccessibilityPrefs();
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [speechNotice, setSpeechNotice] = useState<string | null>(null);
 
@@ -118,32 +38,39 @@ export function AccessibilityBar({ pageSummaryText }: AccessibilityBarProps) {
     };
   }, []);
 
-  const persistPrefs = (next: AccessibilityPrefs) => {
-    applyAccessibilityToDocument(next);
-    if (typeof window === "undefined") return;
-    try {
-      const raw = JSON.stringify(next);
-      cachedRawPrefs = raw;
-      cachedParsedPrefs = next;
-      window.localStorage.setItem(ACCESSIBILITY_STORAGE_KEY, raw);
-      window.dispatchEvent(new CustomEvent(ACCESSIBILITY_SYNC_EVENT));
-    } catch {
-      // Ignore storage error
-    }
-  };
-
   const handleScaleStep = (delta: -1 | 1) => {
     const idx = SCALE_ORDER.indexOf(prefs.textScale);
     const nextIdx = Math.min(SCALE_ORDER.length - 1, Math.max(0, idx + delta));
     const nextScale = SCALE_ORDER[nextIdx];
-    persistPrefs({ textScale: nextScale, highContrast: prefs.highContrast });
+    saveAccessibilityPrefs({ ...prefs, textScale: nextScale });
+    if (prefs.voiceGuide) {
+      speakText(`Ukuran teks diubah ke ${SCALE_LABELS[nextScale]}`);
+    }
   };
 
   const handleToggleContrast = () => {
-    persistPrefs({
-      textScale: prefs.textScale,
-      highContrast: !prefs.highContrast,
-    });
+    const nextContrast = !prefs.highContrast;
+    saveAccessibilityPrefs({ ...prefs, highContrast: nextContrast });
+    if (prefs.voiceGuide) {
+      speakText(
+        nextContrast
+          ? "Mode kontras tinggi diaktifkan"
+          : "Mode kontras tinggi dimatikan"
+      );
+    }
+  };
+
+  const handleToggleVoiceGuide = () => {
+    const nextVoiceGuide = !prefs.voiceGuide;
+    saveAccessibilityPrefs({ ...prefs, voiceGuide: nextVoiceGuide });
+    if (nextVoiceGuide) {
+      speakText(
+        "Panduan suara aktif. Ketuk bagian, tombol, atau tab mana saja untuk mendengarkan penjelasannya."
+      );
+    } else {
+      stopSpeaking();
+      setIsSpeaking(false);
+    }
   };
 
   const handleToggleSpeak = () => {
@@ -185,6 +112,7 @@ export function AccessibilityBar({ pageSummaryText }: AccessibilityBarProps) {
     <div
       role="region"
       aria-label="Alat Bantu Aksesibilitas Warga"
+      data-voice-section="Alat Bantu Aksesibilitas Warga. Atur ukuran teks, kontras tinggi, panduan suara saat klik, atau bacakan ringkasan halaman."
       className="bg-[#F1EEFF] border-b border-[#E4E2F2] px-4 sm:px-6 lg:px-8 py-2.5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -202,6 +130,7 @@ export function AccessibilityBar({ pageSummaryText }: AccessibilityBarProps) {
           >
             <button
               type="button"
+              data-voice-skip-auto="true"
               onClick={() => handleScaleStep(-1)}
               disabled={currentIdx === 0}
               aria-label="Perkecil ukuran teks"
@@ -214,6 +143,7 @@ export function AccessibilityBar({ pageSummaryText }: AccessibilityBarProps) {
             </span>
             <button
               type="button"
+              data-voice-skip-auto="true"
               onClick={() => handleScaleStep(1)}
               disabled={currentIdx === SCALE_ORDER.length - 1}
               aria-label="Perbesar ukuran teks"
@@ -226,6 +156,7 @@ export function AccessibilityBar({ pageSummaryText }: AccessibilityBarProps) {
           {/* Toggle Kontras Tinggi */}
           <button
             type="button"
+            data-voice-skip-auto="true"
             aria-pressed={prefs.highContrast}
             onClick={handleToggleContrast}
             className={`min-h-[44px] px-4 rounded-full border-2 font-bold text-[14px] inline-flex items-center gap-1.5 cursor-pointer transition-colors focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] ${
@@ -240,9 +171,31 @@ export function AccessibilityBar({ pageSummaryText }: AccessibilityBarProps) {
             </span>
           </button>
 
-          {/* Helper Text-to-Speech */}
+          {/* Toggle Panduan Suara Otomatis (Jelaskan bagian, tombol & tab saat diklik) */}
           <button
             type="button"
+            data-voice-skip-auto="true"
+            aria-pressed={prefs.voiceGuide}
+            onClick={handleToggleVoiceGuide}
+            className={`min-h-[44px] px-4 rounded-full border-2 font-bold text-[14px] inline-flex items-center gap-1.5 cursor-pointer transition-colors focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] ${
+              prefs.voiceGuide
+                ? "bg-[#4330AB] border-[#4330AB] text-white"
+                : "bg-white border-[#4330AB] text-[#4330AB] hover:bg-white/80"
+            }`}
+          >
+            <MaterialIcon
+              name={prefs.voiceGuide ? "record_voice_over" : "voice_over_off"}
+              className="text-[19px]"
+            />
+            <span>
+              {prefs.voiceGuide ? "Suara Klik: Aktif" : "Suara Klik: Mati"}
+            </span>
+          </button>
+
+          {/* Helper Text-to-Speech: Bacakan Halaman */}
+          <button
+            type="button"
+            data-voice-skip-auto="true"
             aria-pressed={isSpeaking}
             onClick={handleToggleSpeak}
             className={`min-h-[44px] px-4 rounded-full border-2 font-bold text-[14px] inline-flex items-center gap-1.5 cursor-pointer transition-colors focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] ${
@@ -255,7 +208,7 @@ export function AccessibilityBar({ pageSummaryText }: AccessibilityBarProps) {
               name={isSpeaking ? "stop_circle" : "volume_up"}
               className="text-[19px]"
             />
-            <span>{isSpeaking ? "Hentikan Suara" : "Bacakan"}</span>
+            <span>{isSpeaking ? "Hentikan Suara" : "Bacakan Halaman"}</span>
           </button>
         </div>
       </div>

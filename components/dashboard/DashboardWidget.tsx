@@ -24,6 +24,7 @@ export function DashboardWidget({
   return (
     <section
       id={id}
+      data-voice-section={`${title}${subtitle ? `. ${subtitle}` : ""}`}
       className={`bg-white rounded-[20px] border border-[#E4E2F2] p-5 sm:p-6 shadow-[0_6px_24px_rgba(60,40,160,0.04)] space-y-4 ${className}`}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">

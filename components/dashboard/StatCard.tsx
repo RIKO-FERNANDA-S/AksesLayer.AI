@@ -50,7 +50,10 @@ export function StatCard({
   const styles = TONE_STYLES[tone];
 
   return (
-    <div className="bg-white rounded-[20px] border border-[#E4E2F2] hover:border-[#5B4BC4] p-5 transition-colors shadow-[0_4px_20px_rgba(60,40,160,0.03)] flex flex-col justify-between gap-3">
+    <div
+      data-voice-section={`Kartu ${label}, nilai ${value}${unit ? ` ${unit}` : ""}${hint ? `. ${hint}` : ""}`}
+      className="bg-white rounded-[20px] border border-[#E4E2F2] hover:border-[#5B4BC4] p-5 transition-colors shadow-[0_4px_20px_rgba(60,40,160,0.03)] flex flex-col justify-between gap-3"
+    >
       <div className="flex items-start justify-between gap-3">
         <span className="text-[15px] font-bold text-[#474553] leading-snug">
           {label}

@@ -13,7 +13,10 @@ export function DashboardHeader({
   action,
 }: DashboardHeaderProps) {
   return (
-    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+    <div
+      data-voice-section={`${title}. ${description}`}
+      className="flex flex-col sm:flex-row sm:items-end justify-between gap-4"
+    >
       <div className="space-y-1 min-w-0">
         <h1 className="text-[26px] sm:text-[32px] font-bold tracking-[-0.02em] leading-[1.15] text-[#1C1A27]">
           {title}

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Atkinson_Hyperlegible_Next, Poppins } from "next/font/google";
 import { EmergencyProvider } from "@/contexts/EmergencyContext";
+import { VoiceGuideController } from "@/components/warga/VoiceGuideController";
 import "./globals.css";
 
 export const viewport: Viewport = {
@@ -58,7 +59,10 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-full flex flex-col bg-[#FBFBFB] text-[#151419]">
-        <EmergencyProvider>{children}</EmergencyProvider>
+        <EmergencyProvider>
+          <VoiceGuideController />
+          {children}
+        </EmergencyProvider>
       </body>
     </html>
   );

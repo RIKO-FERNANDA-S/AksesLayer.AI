@@ -1430,6 +1430,7 @@ export function WargaHomeClient({
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
+                    data-voice-skip-auto="true"
                     onClick={() =>
                       speakText(
                         `Daftar panduan perbaikan rumah. ${priorityActions.join(". ")}`
@@ -1528,6 +1529,7 @@ export function WargaHomeClient({
               headerAction={
                 <button
                   type="button"
+                  data-voice-skip-auto="true"
                   onClick={() =>
                     speakText(
                       `Panduan evakuasi khusus ${profileMeta.label}. ${profileMeta.baseAdaptiveSop.join(". ")}`
@@ -1791,6 +1793,7 @@ export function WargaHomeClient({
                     </div>
                     <button
                       type="button"
+                      data-voice-skip-auto="true"
                       onClick={() =>
                         speakText(`${item.label}. ${item.evidence || ""}`)
                       }

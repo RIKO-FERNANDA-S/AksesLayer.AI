@@ -318,6 +318,7 @@ export default function UnifiedRegisterPage() {
                 type="button"
                 role="tab"
                 aria-selected={activeTab === "WARGA"}
+                data-voice-tab-desc="Isi formulir pendaftaran keluarga untuk mendapatkan Kode Rumah tanpa NIK atau KTP."
                 onClick={() => handleSelectTab("WARGA")}
                 className={`min-h-[48px] px-4 py-2 rounded-full font-bold text-[16px] sm:text-[17px] transition-colors cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px] ${
                   activeTab === "WARGA"
@@ -331,6 +332,7 @@ export default function UnifiedRegisterPage() {
                 type="button"
                 role="tab"
                 aria-selected={activeTab === "PETUGAS"}
+                data-voice-tab-desc="Isi pendaftaran akun pengurus RT atau instansi BPBD."
                 onClick={() => handleSelectTab("PETUGAS")}
                 className={`min-h-[48px] px-4 py-2 rounded-full font-bold text-[16px] sm:text-[17px] transition-colors cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px] ${
                   activeTab === "PETUGAS"
