@@ -14,6 +14,7 @@ import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { DashboardWidget } from "@/components/dashboard/DashboardWidget";
 import { MaterialIcon } from "@/components/dashboard/MaterialIcon";
+import { AccessibilityBar } from "@/components/warga/AccessibilityBar";
 
 export type BpbdSection = "overview" | "analitik" | "klaster";
 
@@ -130,6 +131,12 @@ export function BpbdDashboardClient({
       onSearchChange={setSearchQuery}
       onLogout={handleLogout}
       loggingOut={loggingOut}
+      accessibilityBar={
+        <AccessibilityBar
+          textScaleOnly
+          ariaLabel="Pengaturan Besar Kecil Teks Dasbor BPBD"
+        />
+      }
       statusPill={
         <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#ECF7EE] border border-[#B7E0C0] text-[#166534] text-[14px] font-bold">
           <MaterialIcon name="shield" className="text-[18px]" />

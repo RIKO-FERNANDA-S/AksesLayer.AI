@@ -8,6 +8,7 @@ import {
   extractCleanVoiceText,
   isSpeechSupported,
   speakText,
+  stopSpeaking,
 } from "@/lib/speech";
 
 const ROUTE_VOICE_MAP: Record<string, string> = {
@@ -88,12 +89,23 @@ function VoiceRouteAnnouncer({
   const prevPathRef = useRef<string | null>(null);
 
   useEffect(() => {
+    if (pathname?.startsWith("/dashboard/bpbd")) {
+      stopSpeaking();
+      if (typeof document !== "undefined") {
+        document.documentElement.classList.remove("high-contrast");
+      }
+    }
+
     if (prevPathRef.current === null) {
       prevPathRef.current = pathname;
       return;
     }
     if (prevPathRef.current === pathname) return;
     prevPathRef.current = pathname;
+
+    if (pathname?.startsWith("/dashboard/bpbd")) {
+      return;
+    }
 
     if (!voiceGuide || !hasInteractedRef.current || !isSpeechSupported()) {
       return;
@@ -129,6 +141,7 @@ export function VoiceGuideController() {
 
     const handleClick = (e: MouseEvent) => {
       hasInteractedRef.current = true;
+      if (window.location.pathname.startsWith("/dashboard/bpbd")) return;
       if (!voiceGuide || !isSpeechSupported()) return;
 
       const rawTarget = e.target as Element | null;
