@@ -13,36 +13,45 @@ import {
 import { LoginClient } from "./LoginClient";
 import { LoginSkeleton } from "@/components/ui/PageSkeletons";
 
-async function LoginSessionGate() {
+interface LoginPageProps {
+  searchParams?: Promise<{ kode?: string; pin?: string }>;
+}
+
+async function LoginSessionGate({ searchParams }: LoginPageProps) {
   await connection();
-  const cookieStore = await cookies();
+  const resolvedParams = searchParams ? await searchParams : undefined;
+  const hasMagicInvite = Boolean(resolvedParams?.kode?.trim());
 
-  const deviceCookie = cookieStore.get(DEVICE_COOKIE_NAME)?.value;
-  if (deviceCookie) {
-    const payload = verifyToken<DeviceSessionPayload>(deviceCookie);
-    if (payload?.householdId && payload?.isPrimary) {
-      redirect("/warga");
-    }
-  }
+  if (!hasMagicInvite) {
+    const cookieStore = await cookies();
 
-  const staffCookie = cookieStore.get(STAFF_COOKIE_NAME)?.value;
-  if (staffCookie) {
-    const staffPayload = verifyToken<StaffSessionPayload>(staffCookie);
-    if (staffPayload?.role === "RT") {
-      redirect("/dashboard/rt");
+    const deviceCookie = cookieStore.get(DEVICE_COOKIE_NAME)?.value;
+    if (deviceCookie) {
+      const payload = verifyToken<DeviceSessionPayload>(deviceCookie);
+      if (payload?.householdId && payload?.isPrimary) {
+        redirect("/warga");
+      }
     }
-    if (staffPayload?.role === "BPBD") {
-      redirect("/dashboard/bpbd");
+
+    const staffCookie = cookieStore.get(STAFF_COOKIE_NAME)?.value;
+    if (staffCookie) {
+      const staffPayload = verifyToken<StaffSessionPayload>(staffCookie);
+      if (staffPayload?.role === "RT") {
+        redirect("/dashboard/rt");
+      }
+      if (staffPayload?.role === "BPBD") {
+        redirect("/dashboard/bpbd");
+      }
     }
   }
 
   return <LoginClient />;
 }
 
-export default function UnifiedLoginPage() {
+export default function UnifiedLoginPage({ searchParams }: LoginPageProps) {
   return (
     <Suspense fallback={<LoginSkeleton />}>
-      <LoginSessionGate />
+      <LoginSessionGate searchParams={searchParams} />
     </Suspense>
   );
 }

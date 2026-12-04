@@ -9,6 +9,8 @@ import {
   DISABILITY_PROFILE_OPTIONS,
   normalizeDisabilityProfile,
 } from "@/lib/disability-profile";
+import { clearFamilyPinHint, saveFamilyPinHint } from "@/lib/local-session";
+import { ShareFamilyAccessCard } from "@/components/warga/ShareFamilyAccessCard";
 
 const RESOLVED_STEPS_STORAGE_PREFIX = "sikawal_resolved_steps_";
 
@@ -275,6 +277,7 @@ export function WargaSettingsPanel({
       }
 
       setHasPin(true);
+      saveFamilyPinHint(household.familyCode, cleanNew);
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
@@ -331,6 +334,7 @@ export function WargaSettingsPanel({
       }
 
       setHasPin(false);
+      clearFamilyPinHint(household.familyCode);
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
@@ -893,6 +897,15 @@ export function WargaSettingsPanel({
                 </button>
               </div>
             </div>
+
+            <ShareFamilyAccessCard
+              familyCode={household.familyCode}
+              familyName={familyName || household.familyName}
+              streetAddress={streetAddress || household.streetAddress}
+              rtCode={rtCode || household.rtCode}
+              hasPin={hasPin}
+              compact
+            />
 
             {securityMsg && (
               <p

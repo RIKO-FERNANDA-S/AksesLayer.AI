@@ -32,6 +32,7 @@ async function PeriksaSessionContent() {
       vulnerabilityType: record.vulnerabilityType,
       companionCount: record.companionCount,
       streetAddress: record.streetAddress,
+      hasPin: Boolean(record.pinHash),
     };
   }
 

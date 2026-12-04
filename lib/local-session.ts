@@ -10,6 +10,7 @@ export interface LocalSessionInfo {
 
 export const SIKAWAL_LOCAL_SESSION_KEY = "sikawal_local_session_v1";
 export const WARGA_OFFLINE_CACHE_KEY = "kawal_ai_household_offline_cache_v2";
+export const FAMILY_PIN_HINTS_KEY = "sikawal_family_pin_hints_v1";
 
 const VALID_ROLE_ROUTES: Record<LocalSessionRole, string[]> = {
   WARGA: ["/warga", "/warga/periksa", "/warga/panduan", "/warga/catatan", "/warga/riwayat", "/warga/pengaturan"],
@@ -48,6 +49,60 @@ export function clearLocalSession() {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.removeItem(SIKAWAL_LOCAL_SESSION_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function saveFamilyPinHint(familyCode?: string | null, pin?: string | null) {
+  if (typeof window === "undefined" || !familyCode) return;
+  const normalizedCode = familyCode.trim().toUpperCase();
+  if (!normalizedCode) return;
+
+  try {
+    const raw = window.localStorage.getItem(FAMILY_PIN_HINTS_KEY);
+    const map: Record<string, string> = raw ? JSON.parse(raw) : {};
+    const cleanPin = (pin || "").trim();
+    if (cleanPin) {
+      map[normalizedCode] = cleanPin;
+    } else {
+      delete map[normalizedCode];
+    }
+    window.localStorage.setItem(FAMILY_PIN_HINTS_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function getFamilyPinHint(familyCode?: string | null): string {
+  if (typeof window === "undefined" || !familyCode) return "";
+  const normalizedCode = familyCode.trim().toUpperCase();
+  if (!normalizedCode) return "";
+
+  try {
+    const raw = window.localStorage.getItem(FAMILY_PIN_HINTS_KEY);
+    if (!raw) return "";
+    const map = JSON.parse(raw) as Record<string, unknown>;
+    const val = map[normalizedCode];
+    return typeof val === "string" ? val : "";
+  } catch {
+    return "";
+  }
+}
+
+export function clearFamilyPinHint(familyCode?: string | null) {
+  if (typeof window === "undefined") return;
+  try {
+    if (!familyCode) {
+      window.localStorage.removeItem(FAMILY_PIN_HINTS_KEY);
+      return;
+    }
+    const normalizedCode = familyCode.trim().toUpperCase();
+    const raw = window.localStorage.getItem(FAMILY_PIN_HINTS_KEY);
+    if (!raw) return;
+    const map = JSON.parse(raw) as Record<string, unknown>;
+    delete map[normalizedCode];
+    window.localStorage.setItem(FAMILY_PIN_HINTS_KEY, JSON.stringify(map));
   } catch {
     // Ignore storage errors
   }

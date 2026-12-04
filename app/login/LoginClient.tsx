@@ -1,13 +1,15 @@
 // app/login/LoginClient.tsx
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { SikawalLogo } from "@/components/ui/SikawalLogo";
 import {
   clearLocalSession,
+  getFamilyPinHint,
   readLocalSession,
+  saveFamilyPinHint,
   saveLocalSession,
   type LocalSessionRole,
 } from "@/lib/local-session";
@@ -39,6 +41,26 @@ function MaterialIcon({
   );
 }
 
+function LoginMagicLinkHandler({
+  onDetected,
+}: {
+  onDetected: (params: { kode: string; pin: string }) => void;
+}) {
+  const searchParams = useSearchParams();
+  const handledRef = useRef(false);
+
+  const rawKode = searchParams.get("kode")?.trim() || "";
+  const rawPin = searchParams.get("pin")?.trim() || "";
+
+  useEffect(() => {
+    if (!rawKode || handledRef.current) return;
+    handledRef.current = true;
+    onDetected({ kode: rawKode.toUpperCase(), pin: rawPin });
+  }, [rawKode, rawPin, onDetected]);
+
+  return null;
+}
+
 export function LoginClient() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<LoginTab>("WARGA");
@@ -55,9 +77,17 @@ export function LoginClient() {
 
   const [loading, setLoading] = useState(false);
   const [restoringSession, setRestoringSession] = useState(false);
+  const [magicLinkBanner, setMagicLinkBanner] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      const urlParams = new URLSearchParams(window.location.search);
+      if (urlParams.get("kode")?.trim()) {
+        return;
+      }
+    }
+
     const savedSession = readLocalSession();
     if (!savedSession) return;
 
@@ -85,82 +115,152 @@ export function LoginClient() {
     setErrorMsg(null);
   };
 
-  const executeLogin = async (
-    payload:
-      | { role: "WARGA"; familyCode: string; pin?: string }
-      | { role: "PETUGAS"; officialId: string; password: string }
-  ) => {
-    setLoading(true);
-    setErrorMsg(null);
+  const executeLogin = useCallback(
+    async (
+      payload:
+        | { role: "WARGA"; familyCode: string; pin?: string }
+        | { role: "PETUGAS"; officialId: string; password: string }
+    ): Promise<boolean> => {
+      setLoading(true);
+      setErrorMsg(null);
 
-    try {
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+      try {
+        const res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+
+        const data = await res.json();
+
+        if (!res.ok || data.error) {
+          if (res.status === 429 || data.locked) {
+            setErrorMsg(
+              "Terlalu banyak percobaan gagal. Silakan tunggu 15 menit lalu coba lagi."
+            );
+          } else if (payload.role === "WARGA") {
+            setErrorMsg(data.error || "PIN atau Kode Rumah belum cocok.");
+          } else {
+            setErrorMsg(
+              data.error || "ID Wilayah / Instansi atau Kata Sandi belum cocok."
+            );
+          }
+          setLoading(false);
+          return false;
+        }
+
+        if (data.requiresPin) {
+          setErrorMsg(
+            "Rumah ini memakai PIN Keluarga. Silakan isi PIN di kolom bawah lalu tekan masuk lagi."
+          );
+          setLoading(false);
+          return false;
+        }
+
+        const targetRedirect =
+          data.redirectTo ||
+          (data.role === "RT"
+            ? "/dashboard/rt"
+            : data.role === "BPBD"
+              ? "/dashboard/bpbd"
+              : "/warga");
+
+        if (payload.role === "WARGA" && data.household) {
+          try {
+            localStorage.setItem(
+              LOCAL_STORAGE_CACHE_KEY,
+              JSON.stringify({
+                household: data.household,
+                notes: data.notes || data.household.notes || [],
+                latestAdvisory: data.latestAdvisory || null,
+                deviceToken: data.deviceToken,
+                updatedAt: new Date().toISOString(),
+              })
+            );
+          } catch {
+            // Ignore storage quota error
+          }
+          saveLocalSession("WARGA", targetRedirect);
+          saveFamilyPinHint(data.household.familyCode, payload.pin);
+        } else if (data.role === "RT" || data.role === "BPBD") {
+          saveLocalSession(data.role as LocalSessionRole, targetRedirect);
+        }
+
+        router.push(targetRedirect);
+        router.refresh();
+        return true;
+      } catch {
+        setErrorMsg("Kendala koneksi ke server. Silakan coba beberapa saat lagi.");
+        setLoading(false);
+        return false;
+      }
+    },
+    [router]
+  );
+
+  const handleMagicLinkInvite = useCallback(
+    async ({ kode, pin: invitePin }: { kode: string; pin: string }) => {
+      const cleanKode = kode.trim().toUpperCase();
+      const cleanPin = invitePin.trim();
+
+      setActiveTab("WARGA");
+      setWargaIdentifier(cleanKode);
+      setPin(cleanPin);
+      setErrorMsg(null);
+      setMagicLinkBanner(
+        "Kode keluarga terdeteksi dari tautan undangan. Sedang masuk..."
+      );
+
+      // Bersihkan parameter kode & pin dari address bar agar tidak tertinggal di riwayat URL
+      if (typeof window !== "undefined") {
+        window.history.replaceState({}, "", "/login");
+      }
+
+      const isOffline =
+        typeof navigator !== "undefined" && navigator.onLine === false;
+
+      if (isOffline) {
+        try {
+          const raw = window.localStorage.getItem(LOCAL_STORAGE_CACHE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw) as {
+              household?: { familyCode?: string; hasPin?: boolean };
+            };
+            const cachedCode = parsed?.household?.familyCode?.trim().toUpperCase();
+            if (cachedCode && cachedCode === cleanKode) {
+              const savedPinHint = getFamilyPinHint(cleanKode);
+              const needsPin = Boolean(parsed.household?.hasPin);
+              if (!needsPin || (cleanPin && savedPinHint === cleanPin)) {
+                saveLocalSession("WARGA", "/warga");
+                if (cleanPin) saveFamilyPinHint(cleanKode, cleanPin);
+                window.location.replace("/warga");
+                return;
+              }
+            }
+          }
+        } catch {
+          // Ignore malformed offline cache
+        }
+
+        setMagicLinkBanner(null);
+        setErrorMsg(
+          "Perangkat sedang offline dan sesi keluarga ini belum tersimpan di perangkat. Kode & PIN sudah terisi—sambungkan internet lalu ketuk Masuk."
+        );
+        return;
+      }
+
+      const ok = await executeLogin({
+        role: "WARGA",
+        familyCode: cleanKode,
+        pin: cleanPin || undefined,
       });
 
-      const data = await res.json();
-
-      if (!res.ok || data.error) {
-        if (res.status === 429 || data.locked) {
-          setErrorMsg(
-            "Terlalu banyak percobaan gagal. Silakan tunggu 15 menit lalu coba lagi."
-          );
-        } else if (payload.role === "WARGA") {
-          setErrorMsg(data.error || "PIN atau Kode Rumah belum cocok.");
-        } else {
-          setErrorMsg(
-            data.error || "ID Wilayah / Instansi atau Kata Sandi belum cocok."
-          );
-        }
-        setLoading(false);
-        return;
+      if (!ok) {
+        setMagicLinkBanner(null);
       }
-
-      if (data.requiresPin) {
-        setErrorMsg(
-          "Rumah ini memakai PIN Keluarga. Silakan isi PIN di kolom bawah lalu tekan masuk lagi."
-        );
-        setLoading(false);
-        return;
-      }
-
-      const targetRedirect =
-        data.redirectTo ||
-        (data.role === "RT"
-          ? "/dashboard/rt"
-          : data.role === "BPBD"
-            ? "/dashboard/bpbd"
-            : "/warga");
-
-      if (payload.role === "WARGA" && data.household) {
-        try {
-          localStorage.setItem(
-            LOCAL_STORAGE_CACHE_KEY,
-            JSON.stringify({
-              household: data.household,
-              notes: data.notes || data.household.notes || [],
-              latestAdvisory: data.latestAdvisory || null,
-              deviceToken: data.deviceToken,
-              updatedAt: new Date().toISOString(),
-            })
-          );
-        } catch {
-          // Ignore storage quota error
-        }
-        saveLocalSession("WARGA", targetRedirect);
-      } else if (data.role === "RT" || data.role === "BPBD") {
-        saveLocalSession(data.role as LocalSessionRole, targetRedirect);
-      }
-
-      router.push(targetRedirect);
-      router.refresh();
-    } catch {
-      setErrorMsg("Kendala koneksi ke server. Silakan coba beberapa saat lagi.");
-      setLoading(false);
-    }
-  };
+    },
+    [executeLogin]
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -238,6 +338,9 @@ export function LoginClient() {
         background: "linear-gradient(#ECE8FF 0%, #FBFBFB 240px, #FBFBFB 100%)",
       }}
     >
+      <Suspense fallback={null}>
+        <LoginMagicLinkHandler onDetected={handleMagicLinkInvite} />
+      </Suspense>
       {/* Header Solid tanpa backdrop-blur */}
       <header className="sticky top-0 z-40 bg-[#FBFBFB] border-b border-[#E4E2F2]">
         <div className="max-w-[460px] lg:max-w-[1040px] mx-auto px-5 lg:px-6 h-[76px] flex items-center justify-between gap-3">
@@ -348,6 +451,15 @@ export function LoginClient() {
               >
                 <MaterialIcon name="offline_pin" className="text-[20px] shrink-0" />
                 <span>Sesi tersimpan ditemukan. Membuka halaman utama...</span>
+              </div>
+            )}
+            {magicLinkBanner && (
+              <div
+                role="status"
+                className="p-3.5 rounded-[14px] bg-[#F1EEFF] border-2 border-[#4330AB] text-[#312C68] text-[15px] font-bold flex items-center gap-2.5"
+              >
+                <MaterialIcon name="link" className="text-[20px] text-[#4330AB] shrink-0" />
+                <span>{magicLinkBanner}</span>
               </div>
             )}
           </div>

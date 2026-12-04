@@ -25,6 +25,7 @@ import {
   saveAdaptiveSopOfflineCache,
 } from "@/components/warga/EmergencyActiveBanner";
 import { NotificationSoftPromptCard } from "@/components/warga/NotificationSoftPromptCard";
+import { ShareFamilyAccessCard } from "@/components/warga/ShareFamilyAccessCard";
 import { OfflineStatusBanner } from "@/components/pwa/OfflineStatusBanner";
 import { useEmergency } from "@/contexts/EmergencyContext";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
@@ -38,7 +39,11 @@ import {
   mapProfileToVulnerableCategory,
 } from "@/lib/disability-profile";
 import { speakText } from "@/lib/speech";
-import { clearLocalSession, saveLocalSession } from "@/lib/local-session";
+import {
+  clearFamilyPinHint,
+  clearLocalSession,
+  saveLocalSession,
+} from "@/lib/local-session";
 
 const LOCAL_STORAGE_CACHE_KEY = "kawal_ai_household_offline_cache_v2";
 const RESOLVED_STEPS_STORAGE_PREFIX = "sikawal_resolved_steps_";
@@ -807,6 +812,7 @@ export function WargaHomeClient({
   const handleLogout = async () => {
     setLoggingOut(true);
     clearLocalSession();
+    clearFamilyPinHint(household?.familyCode);
     try {
       localStorage.removeItem(LOCAL_STORAGE_CACHE_KEY);
       await fetch("/api/auth/warga-logout", { method: "POST" });
@@ -1357,6 +1363,15 @@ export function WargaHomeClient({
                         </strong>
                       </div>
                     </div>
+
+                    <ShareFamilyAccessCard
+                      familyCode={household.familyCode}
+                      familyName={familyDisplayName || household.familyName}
+                      streetAddress={household.streetAddress}
+                      rtCode={household.rtCode}
+                      hasPin={Boolean(household.hasPin)}
+                      compact
+                    />
                   </div>
                 </DashboardWidget>
               )}
@@ -1764,6 +1779,15 @@ export function WargaHomeClient({
                       </button>
                     </div>
                   </div>
+
+                  <ShareFamilyAccessCard
+                    familyCode={household.familyCode}
+                    familyName={familyDisplayName || household.familyName}
+                    streetAddress={household.streetAddress}
+                    rtCode={household.rtCode}
+                    hasPin={Boolean(household.hasPin)}
+                    compact
+                  />
 
                   <div className="pt-4 border-t border-dashed border-[#C9C4D5] space-y-2.5">
                     {securityMsg && (

@@ -5,7 +5,7 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { SikawalLogo } from "@/components/ui/SikawalLogo";
-import { saveLocalSession } from "@/lib/local-session";
+import { saveFamilyPinHint, saveLocalSession } from "@/lib/local-session";
 
 type MainTab = "WARGA" | "PETUGAS";
 type StaffRole = "RT" | "BPBD";
@@ -249,6 +249,7 @@ export default function UnifiedRegisterPage() {
           // Ignore storage quota errors
         }
         saveLocalSession("WARGA", "/warga");
+        saveFamilyPinHint(data.household.familyCode, pin.trim() || undefined);
         setCreatedFamilyCode(data.household.familyCode);
         setLoading(false);
         return;

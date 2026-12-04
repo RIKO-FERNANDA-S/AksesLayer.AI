@@ -11,6 +11,7 @@ import {
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { MaterialIcon } from "@/components/dashboard/MaterialIcon";
 import { AccessibilityBar } from "@/components/warga/AccessibilityBar";
+import { ShareFamilyAccessCard } from "@/components/warga/ShareFamilyAccessCard";
 import {
   EmergencyActiveBanner,
   saveAdaptiveSopOfflineCache,
@@ -26,7 +27,7 @@ import {
   normalizeDisabilityProfile,
 } from "@/lib/disability-profile";
 import { speakText } from "@/lib/speech";
-import { clearLocalSession } from "@/lib/local-session";
+import { clearFamilyPinHint, clearLocalSession } from "@/lib/local-session";
 import type { ConfirmedHazard } from "@/lib/contracts";
 
 const MAX_FILE_BYTES = 12 * 1024 * 1024; // 12 MB
@@ -118,6 +119,7 @@ interface HouseholdContext {
   vulnerabilityType: string;
   companionCount: number;
   streetAddress?: string;
+  hasPin?: boolean;
 }
 
 interface LocalPhoto {
@@ -537,6 +539,7 @@ export function PeriksaClient({ household: propHousehold }: PeriksaClientProps) 
   const handleLogout = async () => {
     setLoggingOut(true);
     clearLocalSession();
+    clearFamilyPinHint(household?.familyCode);
     try {
       localStorage.removeItem(LOCAL_STORAGE_CACHE_KEY);
       await fetch("/api/auth/warga-logout", { method: "POST" });
@@ -930,6 +933,16 @@ export function PeriksaClient({ household: propHousehold }: PeriksaClientProps) 
                   ))}
                 </ol>
               </section>
+            )}
+
+            {household?.familyCode && (
+              <ShareFamilyAccessCard
+                familyCode={household.familyCode}
+                familyName={household.familyName}
+                streetAddress={household.streetAddress}
+                rtCode={household.rtCode}
+                hasPin={Boolean(household.hasPin)}
+              />
             )}
 
             {formError && (
