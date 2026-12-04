@@ -21,9 +21,17 @@ const SCALE_LABELS: Record<TextScaleLevel, string> = {
 interface AccessibilityBarProps {
   /** Teks ringkasan halaman yang dibacakan ketika tombol "Bacakan" di bar ditekan */
   pageSummaryText?: string;
+  /** Label wilayah/peran pada bar aksesibilitas */
+  ariaLabel?: string;
+  /** Teks cadangan jika pageSummaryText kosong */
+  fallbackSpeechText?: string;
 }
 
-export function AccessibilityBar({ pageSummaryText }: AccessibilityBarProps) {
+export function AccessibilityBar({
+  pageSummaryText,
+  ariaLabel = "Alat Bantu Aksesibilitas Warga",
+  fallbackSpeechText = "Selamat datang di Mode Warga SIKAWAL. Gunakan tombol periksa rumah, panduan tiga langkah, dan pengaturan keluarga sesuai kebutuhan Anda.",
+}: AccessibilityBarProps) {
   const prefs = useAccessibilityPrefs();
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [speechNotice, setSpeechNotice] = useState<string | null>(null);
@@ -86,9 +94,7 @@ export function AccessibilityBar({ pageSummaryText }: AccessibilityBarProps) {
       return;
     }
 
-    const fallbackText =
-      "Selamat datang di Mode Warga SIKAWAL. Gunakan tombol periksa rumah, panduan tiga langkah, dan pengaturan keluarga sesuai kebutuhan Anda.";
-    const ok = speakText(pageSummaryText?.trim() || fallbackText);
+    const ok = speakText(pageSummaryText?.trim() || fallbackSpeechText);
     if (ok) {
       setIsSpeaking(true);
       try {
@@ -111,8 +117,8 @@ export function AccessibilityBar({ pageSummaryText }: AccessibilityBarProps) {
   return (
     <div
       role="region"
-      aria-label="Alat Bantu Aksesibilitas Warga"
-      data-voice-section="Alat Bantu Aksesibilitas Warga. Atur ukuran teks, kontras tinggi, panduan suara saat klik, atau bacakan ringkasan halaman."
+      aria-label={ariaLabel}
+      data-voice-section={`${ariaLabel}. Atur ukuran teks, kontras tinggi, panduan suara saat klik, atau bacakan ringkasan halaman.`}
       className="bg-[#F1EEFF] border-b border-[#E4E2F2] px-4 sm:px-6 lg:px-8 py-2.5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2.5">

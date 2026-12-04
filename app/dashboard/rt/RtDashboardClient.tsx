@@ -15,11 +15,13 @@ import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { DashboardWidget } from "@/components/dashboard/DashboardWidget";
 import { MaterialIcon } from "@/components/dashboard/MaterialIcon";
+import { AccessibilityBar } from "@/components/warga/AccessibilityBar";
 import {
   useEmergency,
   type CitizenCheckinStatus,
 } from "@/contexts/EmergencyContext";
 import { getDisabilityProfileMeta } from "@/lib/disability-profile";
+import { speakText } from "@/lib/speech";
 
 const RtInteractiveMap = dynamic(
   () => import("@/components/rt/RtInteractiveMap"),
@@ -389,6 +391,11 @@ export function RtDashboardClient({
   };
 
   const totalDenominator = Math.max(stats.total, 1);
+  const rtSpeechSummary = `${pageMeta[section].title}. ${pageMeta[section].description} Total ${stats.total} rumah terdata, ${stats.tinggi} prioritas tinggi, ${stats.sedang} waspada, dan ${stats.aman} sudah aman.${
+    emergencyHydrated && emergency.status !== "idle"
+      ? ` Status darurat sedang aktif. ${checkinSummary.butuhBantuan} rumah butuh bantuan, ${checkinSummary.aman} rumah sudah aman.`
+      : ""
+  }`;
 
   return (
     <DashboardLayout
@@ -401,6 +408,13 @@ export function RtDashboardClient({
       onSearchChange={setSearchQuery}
       onLogout={handleLogout}
       loggingOut={loggingOut}
+      accessibilityBar={
+        <AccessibilityBar
+          ariaLabel="Alat Bantu Aksesibilitas RT/RW"
+          fallbackSpeechText={`Selamat datang di Dasbor Pengurus RT ${official.areaCode}. Anda dapat memantau rumah prioritas, mengaktifkan siaga darurat, dan melihat peta evakuasi.`}
+          pageSummaryText={rtSpeechSummary}
+        />
+      }
       statusPill={
         <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#ECF7EE] border border-[#B7E0C0] text-[#166534] text-[14px] font-bold">
           <MaterialIcon name="verified_user" className="text-[18px]" />
@@ -470,6 +484,13 @@ export function RtDashboardClient({
       {(section === "overview" || section === "prioritas") && (
         <section
           aria-labelledby="kontrol-darurat-heading"
+          data-voice-section={`Bagian Kontrol Siaga Darurat RT. Status saat ini ${
+            !emergencyHydrated || emergency.status === "idle"
+              ? "Siaga Normal"
+              : emergency.status === "bmkg_auto"
+              ? "Darurat Otomatis BMKG"
+              : "Darurat Lokal RT"
+          }.`}
           className={`rounded-[20px] border-2 p-5 sm:p-6 space-y-4 ${
             emergencyHydrated && emergency.status !== "idle"
               ? "bg-[#FEF2F2] border-[#DC2626]"
@@ -646,13 +667,37 @@ export function RtDashboardClient({
               subtitle="Rumah dengan skor bahaya tertinggi di wilayah RT Anda."
               icon="warning"
               headerAction={
-                <Link
-                  href="/dashboard/rt/prioritas"
-                  className="min-h-[40px] px-4 rounded-full border border-[#4330AB] text-[#4330AB] hover:bg-[#F1EEFF] font-bold text-[14px] inline-flex items-center gap-1"
-                >
-                  <span>Lihat Semua</span>
-                  <MaterialIcon name="arrow_forward" className="text-[16px]" />
-                </Link>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    data-voice-skip-auto="true"
+                    onClick={() => {
+                      const topSummary = filteredHouseholds
+                        .slice(0, 3)
+                        .map((h, i) => {
+                          const st = emergencyHydrated
+                            ? getCitizenCheckin(h.familyCode)
+                            : "BELUM_LAPOR";
+                          return `Prioritas ${i + 1}: ${h.streetAddress}, status ${st === "BUTUH_BANTUAN" ? "Butuh Bantuan" : st === "AMAN" ? "Sudah Aman" : "Belum Lapor"}, skor ${h.latestScore}. ${getPublicDispatchNoteForHousehold(h)}`;
+                        })
+                        .join(". ");
+                      speakText(
+                        topSummary || "Belum ada data rumah prioritas."
+                      );
+                    }}
+                    className="min-h-[40px] px-3.5 rounded-full border-2 border-[#166534] bg-[#ECF7EE] text-[#166534] font-bold text-[13px] inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <MaterialIcon name="volume_up" className="text-[17px]" />
+                    <span>Bacakan</span>
+                  </button>
+                  <Link
+                    href="/dashboard/rt/prioritas"
+                    className="min-h-[40px] px-4 rounded-full border border-[#4330AB] text-[#4330AB] hover:bg-[#F1EEFF] font-bold text-[14px] inline-flex items-center gap-1"
+                  >
+                    <span>Lihat Semua</span>
+                    <MaterialIcon name="arrow_forward" className="text-[16px]" />
+                  </Link>
+                </div>
               }
               className="xl:col-span-7"
             >
@@ -1044,16 +1089,33 @@ export function RtDashboardClient({
                           </p>
                         </div>
 
-                        <Link
-                          href={`/dashboard/rt/peta?focus=${item.id}`}
-                          className="min-h-[44px] px-4 rounded-full border-2 border-[#4330AB] bg-white hover:bg-[#4330AB] text-[#4330AB] hover:text-white font-bold text-[14px] inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors"
-                        >
-                          <MaterialIcon
-                            name="location_on"
-                            className="text-[18px]"
-                          />
-                          <span>Lihat di Peta</span>
-                        </Link>
+                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            data-voice-skip-auto="true"
+                            onClick={() =>
+                              speakText(
+                                `Rumah ${item.streetAddress}, kode ${item.familyCode}, skor risiko ${item.latestScore}, status ${checkinBadge.label}. Kebutuhan: ${item.publicLogisticsLabel}. Instruksi Relawan: ${dispatchNote}`
+                              )
+                            }
+                            aria-label={`Bacakan detail rumah ${item.streetAddress}`}
+                            className="min-h-[44px] px-3.5 rounded-full border-2 border-[#166534] bg-[#ECF7EE] text-[#166534] font-bold text-[14px] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <MaterialIcon name="volume_up" className="text-[18px]" />
+                            <span>Bacakan</span>
+                          </button>
+
+                          <Link
+                            href={`/dashboard/rt/peta?focus=${item.id}`}
+                            className="min-h-[44px] px-4 rounded-full border-2 border-[#4330AB] bg-white hover:bg-[#4330AB] text-[#4330AB] hover:text-white font-bold text-[14px] inline-flex items-center justify-center gap-1.5 transition-colors"
+                          >
+                            <MaterialIcon
+                              name="location_on"
+                              className="text-[18px]"
+                            />
+                            <span>Lihat di Peta</span>
+                          </Link>
+                        </div>
                       </article>
                     );
                   })}
