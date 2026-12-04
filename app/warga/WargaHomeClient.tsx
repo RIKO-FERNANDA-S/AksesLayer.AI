@@ -19,6 +19,16 @@ import {
 import { MaterialIcon } from "@/components/dashboard/MaterialIcon";
 import { DashboardContentSkeleton } from "@/components/ui/PageSkeletons";
 import { WargaSettingsPanel } from "@/components/warga/WargaSettingsPanel";
+import { AccessibilityBar } from "@/components/warga/AccessibilityBar";
+import {
+  EmergencyActiveBanner,
+  saveAdaptiveSopOfflineCache,
+} from "@/components/warga/EmergencyActiveBanner";
+import {
+  getDisabilityProfileMeta,
+  mapProfileToVulnerableCategory,
+} from "@/lib/disability-profile";
+import { speakText } from "@/lib/speech";
 
 const LOCAL_STORAGE_CACHE_KEY = "kawal_ai_household_offline_cache_v2";
 const RESOLVED_STEPS_STORAGE_PREFIX = "sikawal_resolved_steps_";
@@ -124,49 +134,15 @@ function formatDateId(iso: string) {
 }
 
 function formatVulnerabilityLabel(code?: string): string {
-  switch (code) {
-    case "KURSI_RODA":
-      return "Pengguna Kursi Roda";
-    case "GANGGUAN_PENGLIHATAN":
-      return "Gangguan Penglihatan";
-    case "BEDRIDDEN":
-      return "Tirah Baring / Bedridden";
-    default:
-      return "Lansia Mandiri";
-  }
+  return getDisabilityProfileMeta(code).label;
 }
 
 function mapVulnerabilityToCategory(vulnerabilityType: string) {
-  if (
-    vulnerabilityType === "KURSI_RODA" ||
-    vulnerabilityType === "BEDRIDDEN" ||
-    vulnerabilityType === "GANGGUAN_PENGLIHATAN"
-  ) {
-    return "FULL_WHEELCHAIR_OR_BLIND";
-  }
-  return "ELDERLY_CANE_OR_DEAF";
+  return mapProfileToVulnerableCategory(vulnerabilityType);
 }
 
 function getDefaultActions(vulnerabilityType: string): string[] {
-  if (vulnerabilityType === "KURSI_RODA") {
-    return [
-      "Pasang siku besi L-bracket pada lemari pakaian tinggi di samping kasur agar tidak roboh saat gempa.",
-      "Siapkan papan miring (ramp kayu/besi) di undakan teras depan agar kursi roda mudah didorong keluar.",
-      "Pastikan lebar jalur dari kamar ke pintu keluar bebas barang minimal 90 cm.",
-    ];
-  }
-  if (vulnerabilityType === "BEDRIDDEN") {
-    return [
-      "Jauhkan tempat tidur dari bawah jendela kaca lebar atau pasang tirai tebal penahan pecahan kaca.",
-      "Kosongkan lorong pintu kamar minimal 90 cm agar tandu evakuasi relawan RT dapat masuk lurus.",
-      "Simpan Tas Siaga berisi obat rutin 7 hari dan peluit tepat di dekat pintu keluar utama.",
-    ];
-  }
-  return [
-    "Kaitkan lemari tinggi atau rak berat di kamar tidur ke dinding agar tidak menghalangi pintu keluar.",
-    "Rapikan kabel dan barang di lantai jalur menuju pintu depan agar tidak membuat tersandung.",
-    "Tutup saluran air atau got terbuka di depan akses keluar rumah dengan papan kuat.",
-  ];
+  return getDisabilityProfileMeta(vulnerabilityType).baseAdaptiveSop.slice(0, 3);
 }
 
 async function compressImageToDataUrl(file: File): Promise<string> {
@@ -225,7 +201,7 @@ export function WargaHomeClient({
   const [analyzingZone, setAnalyzingZone] = useState<ZoneKey | null>(null);
   const [cameraFeedback, setCameraFeedback] = useState<string | null>(null);
 
-  // Human-in-the-Loop modal state
+  // Layar konfirmasi temuan warga
   const [hitlOpen, setHitlOpen] = useState(false);
   const [hitlZone, setHitlZone] = useState<ZoneKey>("KAMAR");
   const [hitlNoteId, setHitlNoteId] = useState<string | null>(null);
@@ -358,6 +334,14 @@ export function WargaHomeClient({
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [hitlOpen]);
+
+  useEffect(() => {
+    if (household?.vulnerabilityType) {
+      saveAdaptiveSopOfflineCache(
+        getDisabilityProfileMeta(household.vulnerabilityType).baseAdaptiveSop
+      );
+    }
+  }, [household?.vulnerabilityType]);
 
   const priorityActions = useMemo(
     () =>
@@ -540,10 +524,10 @@ export function WargaHomeClient({
     }
   };
 
-  const handleToggleHitlItem = (index: number) => {
+  const handleSetHitlItemConfirmed = (index: number, confirmed: boolean) => {
     setHitlItems((prev) =>
       prev.map((item, idx) =>
-        idx === index ? { ...item, checked: !item.checked } : item
+        idx === index ? { ...item, checked: confirmed } : item
       )
     );
   };
@@ -883,6 +867,9 @@ export function WargaHomeClient({
     };
   });
 
+  const profileMeta = getDisabilityProfileMeta(household?.vulnerabilityType);
+  const pageSpeechSummary = `${pageMeta[section].title}. ${pageMeta[section].description} Skor risiko rumah saat ini ${displayedScore} dari 100, status ${risk.label}. ${priorityActions.join(". ")}`;
+
   return (
     <>
       <DashboardLayout
@@ -897,6 +884,7 @@ export function WargaHomeClient({
         loggingOut={loggingOut}
         settingsHref="/warga/pengaturan"
         settingsLabel="Pengaturan Keluarga"
+        accessibilityBar={<AccessibilityBar pageSummaryText={pageSpeechSummary} />}
         statusPill={
           isOnline ? (
             <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#ECF7EE] border border-[#B7E0C0] text-[#166534] text-[14px] font-bold">
@@ -927,6 +915,16 @@ export function WargaHomeClient({
           ) : undefined
         }
       >
+        {/* Mode Evakuasi Aktif (Paling Atas Saat Darurat Aktif) */}
+        <EmergencyActiveBanner
+          familyCode={household?.familyCode}
+          familyName={familyDisplayName || household?.familyName}
+          streetAddress={household?.streetAddress}
+          rtCode={household?.rtCode}
+          vulnerabilityType={household?.vulnerabilityType}
+          adaptiveSop={profileMeta.baseAdaptiveSop}
+        />
+
         {/* Hidden Dual-Zone Camera Inputs */}
         <input
           ref={kamarInputRef}
@@ -1420,93 +1418,146 @@ export function WargaHomeClient({
             </DashboardWidget>
           </div>
         ) : section === "panduan" ? (
-          <DashboardWidget
-            title="Daftar Panduan Perbaikan Prioritas"
-            subtitle={
-              advisory?.personalMessage ||
-              "Tandai setiap langkah yang sudah dirapikan agar skor bahaya rumah langsung turun."
-            }
-            icon="checklist"
-            headerAction={
-              <span className="px-3 py-1 rounded-full bg-[#F1EEFF] text-[#4330AB] text-[14px] font-bold">
-                {resolvedCount}/{priorityActions.length} Tuntas
-              </span>
-            }
-          >
-            <div className="space-y-4">
-              <div className="h-3 rounded-full bg-[#EBE5F8] overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all duration-300 ${risk.barClass}`}
-                  style={{
-                    width: `${Math.max(
-                      10,
-                      Math.round(
-                        (resolvedCount / Math.max(priorityActions.length, 1)) *
-                          100
+          <div className="space-y-6">
+            <DashboardWidget
+              title="Daftar Panduan Perbaikan Prioritas"
+              subtitle={
+                advisory?.personalMessage ||
+                "Tandai setiap langkah yang sudah dirapikan agar skor bahaya rumah langsung turun."
+              }
+              icon="checklist"
+              headerAction={
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      speakText(
+                        `Daftar panduan perbaikan rumah. ${priorityActions.join(". ")}`
                       )
-                    )}%`,
-                  }}
-                />
-              </div>
+                    }
+                    className="min-h-[44px] px-4 rounded-full border-2 border-[#166534] bg-[#ECF7EE] text-[#166534] text-[14px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <MaterialIcon name="volume_up" className="text-[18px]" />
+                    <span>Bacakan</span>
+                  </button>
+                  <span className="px-3 py-1 rounded-full bg-[#F1EEFF] text-[#4330AB] text-[14px] font-bold">
+                    {resolvedCount}/{priorityActions.length} Tuntas
+                  </span>
+                </div>
+              }
+            >
+              <div className="space-y-4">
+                <div className="h-3 rounded-full bg-[#EBE5F8] overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${risk.barClass}`}
+                    style={{
+                      width: `${Math.max(
+                        10,
+                        Math.round(
+                          (resolvedCount / Math.max(priorityActions.length, 1)) *
+                            100
+                        )
+                      )}%`,
+                    }}
+                  />
+                </div>
 
-              <div className="space-y-3.5">
-                {priorityActions.map((action, index) => {
-                  const isDone = resolvedStepIndices.includes(index);
-                  return (
-                    <div
-                      key={index}
-                      className={`p-5 rounded-[18px] border-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors ${
-                        isDone
-                          ? "bg-[#ECF7EE] border-[#166534]"
-                          : "bg-[#FBFBFB] border-[#E4E2F2]"
-                      }`}
-                    >
-                      <div className="flex items-start gap-3 min-w-0">
-                        <span
-                          className={`w-9 h-9 rounded-full font-bold text-[15px] grid place-items-center shrink-0 mt-0.5 ${
-                            isDone
-                              ? "bg-[#166534] text-white"
-                              : "bg-[#4330AB] text-white"
-                          }`}
-                        >
-                          {isDone ? (
-                            <MaterialIcon name="check" className="text-[20px]" />
-                          ) : (
-                            index + 1
-                          )}
-                        </span>
-                        <p className="text-[17px] text-[#1C1A27] font-medium leading-snug">
-                          {action}
-                        </p>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => handleToggleStepResolved(index)}
-                        className={`min-h-[52px] px-5 rounded-full font-bold text-[16px] inline-flex items-center justify-center gap-2 shrink-0 transition-colors cursor-pointer ${
+                <div className="space-y-3.5">
+                  {priorityActions.map((action, index) => {
+                    const isDone = resolvedStepIndices.includes(index);
+                    return (
+                      <div
+                        key={index}
+                        className={`p-5 rounded-[18px] border-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors ${
                           isDone
-                            ? "bg-[#166534] text-white hover:bg-[#14532d]"
-                            : "bg-white border-2 border-[#4330AB] text-[#4330AB] hover:bg-[#F1EEFF]"
+                            ? "bg-[#ECF7EE] border-[#166534]"
+                            : "bg-[#FBFBFB] border-[#E4E2F2]"
                         }`}
                       >
-                        <MaterialIcon
-                          name={
-                            isDone ? "check_circle" : "radio_button_unchecked"
-                          }
-                          className="text-[22px]"
-                        />
-                        <span>
-                          {isDone
-                            ? "Sudah Dirapikan"
-                            : "Tandai Sudah Dirapikan"}
-                        </span>
-                      </button>
-                    </div>
-                  );
-                })}
+                        <div className="flex items-start gap-3 min-w-0">
+                          <span
+                            className={`w-9 h-9 rounded-full font-bold text-[15px] grid place-items-center shrink-0 mt-0.5 ${
+                              isDone
+                                ? "bg-[#166534] text-white"
+                                : "bg-[#4330AB] text-white"
+                            }`}
+                          >
+                            {isDone ? (
+                              <MaterialIcon name="check" className="text-[20px]" />
+                            ) : (
+                              index + 1
+                            )}
+                          </span>
+                          <p className="text-[17px] text-[#1C1A27] font-medium leading-snug">
+                            {action}
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleToggleStepResolved(index)}
+                          className={`min-h-[52px] px-5 rounded-full font-bold text-[16px] inline-flex items-center justify-center gap-2 shrink-0 transition-colors cursor-pointer ${
+                            isDone
+                              ? "bg-[#166534] text-white hover:bg-[#14532d]"
+                              : "bg-white border-2 border-[#4330AB] text-[#4330AB] hover:bg-[#F1EEFF]"
+                          }`}
+                        >
+                          <MaterialIcon
+                            name={
+                              isDone ? "check_circle" : "radio_button_unchecked"
+                            }
+                            className="text-[22px]"
+                          />
+                          <span>
+                            {isDone
+                              ? "Sudah Dirapikan"
+                              : "Tandai Sudah Dirapikan"}
+                          </span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          </DashboardWidget>
+            </DashboardWidget>
+
+            <DashboardWidget
+              title={`SOP Evakuasi Adaptif (${profileMeta.label})`}
+              subtitle="Langkah keselamatan khusus menyesuaikan kebutuhan penghuni di rumah."
+              icon={profileMeta.icon}
+              headerAction={
+                <button
+                  type="button"
+                  onClick={() =>
+                    speakText(
+                      `Panduan evakuasi khusus ${profileMeta.label}. ${profileMeta.baseAdaptiveSop.join(". ")}`
+                    )
+                  }
+                  className="min-h-[44px] px-4 rounded-full border-2 border-[#166534] bg-[#ECF7EE] text-[#166534] text-[14px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <MaterialIcon name="volume_up" className="text-[18px]" />
+                  <span>Bacakan SOP</span>
+                </button>
+              }
+            >
+              <ul className="space-y-2.5 list-none p-0 m-0">
+                {profileMeta.baseAdaptiveSop.map((rule, idx) => (
+                  <li
+                    key={idx}
+                    className="p-4 rounded-[14px] bg-[#F1EEFF]/50 border border-[#E4E2F2] flex items-start gap-3"
+                  >
+                    <MaterialIcon
+                      name="verified_user"
+                      className="text-[22px] text-[#4330AB] shrink-0 mt-0.5"
+                    />
+                    <span className="text-[16px] text-[#1C1A27] leading-snug">
+                      {rule}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </DashboardWidget>
+          </div>
         ) : section === "catatan" ? (
           <div className="max-w-[760px]">
             <DashboardWidget
@@ -1690,7 +1741,7 @@ export function WargaHomeClient({
         )}
       </DashboardLayout>
 
-      {/* Modal Verifikasi Temuan Human-in-the-Loop */}
+      {/* Modal Konfirmasi Kondisi Rumah (Warga-able) */}
       {hitlOpen && (
         <div
           role="dialog"
@@ -1698,7 +1749,7 @@ export function WargaHomeClient({
           aria-labelledby="hitl-modal-title"
           className="fixed inset-0 z-50 bg-[#1C1A27]/65 flex items-end sm:items-center justify-center p-4"
         >
-          <div className="w-full max-w-[540px] max-h-[90vh] overflow-y-auto bg-white rounded-[24px] border border-[#E4E2F2] p-6 space-y-5 shadow-2xl">
+          <div className="w-full max-w-[560px] max-h-[90vh] overflow-y-auto bg-white rounded-[24px] border border-[#E4E2F2] p-6 space-y-5 shadow-2xl">
             <div className="space-y-1">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#ECF7EE] text-[#166534] border border-[#B7E0C0] text-[13px] font-bold">
                 <MaterialIcon name="delete_sweep" className="text-[16px]" />
@@ -1708,51 +1759,78 @@ export function WargaHomeClient({
                 id="hitl-modal-title"
                 className="text-[22px] font-bold text-[#1C1A27] pt-1"
               >
-                Cek Ulang Temuan{" "}
+                Konfirmasi Kondisi{" "}
                 {hitlZone === "KAMAR" ? "Kamar Tidur" : "Pintu & Gang"}
               </h2>
-              <p className="text-[15px] text-[#474553]">
-                Centang temuan yang memang ada di rumah Anda. Lepas centang jika
-                keliru.
+              <p className="text-[16px] text-[#474553]">
+                Ketuk <strong>Benar Ada</strong> jika benda ini ada di rumah
+                Anda, atau <strong>Tidak Ada</strong> jika tidak sesuai.
               </p>
             </div>
 
-            <div className="space-y-3">
+            <div className="space-y-3.5">
               {hitlItems.map((item, index) => (
-                <label
+                <article
                   key={item.code + index}
-                  className={`p-3.5 rounded-[16px] border-2 flex items-start gap-3 cursor-pointer transition-colors ${
+                  className={`p-4 rounded-[16px] border-2 space-y-3 transition-colors ${
                     item.checked
                       ? "border-[#4330AB] bg-[#F1EEFF]/70"
                       : "border-[#E4E2F2] bg-[#FBFBFB]"
                   }`}
                 >
-                  <input
-                    type="checkbox"
-                    checked={item.checked}
-                    onChange={() => handleToggleHitlItem(index)}
-                    className="sr-only"
-                  />
-                  <span
-                    className={`w-12 h-12 rounded-[14px] border-2 grid place-items-center shrink-0 transition-colors ${
-                      item.checked
-                        ? "bg-[#4330AB] border-[#4330AB] text-white"
-                        : "bg-white border-[#C9C4D5] text-transparent"
-                    }`}
-                  >
-                    <MaterialIcon name="check" className="text-[26px]" />
-                  </span>
-                  <div className="flex-1 min-w-0 pt-0.5">
-                    <span className="block font-bold text-[16px] text-[#1C1A27] leading-snug">
-                      {item.label}
-                    </span>
-                    {item.evidence && (
-                      <span className="block text-[14px] text-[#474553] mt-0.5 leading-snug">
-                        {item.evidence}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex-1 min-w-0">
+                      <span className="block font-bold text-[17px] text-[#1C1A27] leading-snug">
+                        {item.label}
                       </span>
-                    )}
+                      {item.evidence && (
+                        <span className="block text-[15px] text-[#474553] mt-1 leading-snug">
+                          {item.evidence}
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        speakText(`${item.label}. ${item.evidence || ""}`)
+                      }
+                      aria-label={`Bacakan temuan ${item.label}`}
+                      className="min-h-[40px] px-3 rounded-full border border-[#166534] bg-[#ECF7EE] text-[#166534] font-bold text-[13px] inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                    >
+                      <MaterialIcon name="volume_up" className="text-[18px]" />
+                      <span>Bacakan</span>
+                    </button>
                   </div>
-                </label>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      aria-pressed={item.checked}
+                      onClick={() => handleSetHitlItemConfirmed(index, true)}
+                      className={`min-h-[48px] px-3 rounded-full border-2 font-bold text-[15px] inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                        item.checked
+                          ? "bg-[#4330AB] border-[#4330AB] text-white"
+                          : "bg-white border-[#4330AB] text-[#4330AB]"
+                      }`}
+                    >
+                      <MaterialIcon name="check_circle" className="text-[19px]" />
+                      <span>Benar Ada</span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={!item.checked}
+                      onClick={() => handleSetHitlItemConfirmed(index, false)}
+                      className={`min-h-[48px] px-3 rounded-full border-2 font-bold text-[15px] inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                        !item.checked
+                          ? "bg-[#166534] border-[#166534] text-white"
+                          : "bg-white border-[#C9C4D5] text-[#474553]"
+                      }`}
+                    >
+                      <MaterialIcon name="cancel" className="text-[19px]" />
+                      <span>Tidak Ada</span>
+                    </button>
+                  </div>
+                </article>
               ))}
             </div>
 

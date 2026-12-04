@@ -2,6 +2,8 @@
 // CLOSED-VOCABULARY HAZARD CATALOG (Standard BNPB & Pedoman Evakuasi Inklusif)
 // Semua nama, tingkat risiko, dan solusi mitigasi adalah DETERMINISTIK (bukan buatan LLM)
 
+import type { DisabilityProfile } from "./disability-profile";
+
 export type HazardZone = "ZONE_INDOOR" | "ZONE_OUTDOOR";
 export type RiskLevel = "HIGH" | "MEDIUM" | "LOW";
 export type HazardCategory = "EVACUATION_PATH" | "FALLING_OBJECT" | "MOBILITY_BARRIER" | "INFRASTRUCTURE";
@@ -15,6 +17,7 @@ export interface HazardCatalogItem {
   category: HazardCategory;
   official_mitigation: string;
   quick_fix_time_estimate: string;
+  adaptive_sop?: Partial<Record<DisabilityProfile, string>>;
 }
 
 export const HAZARD_CATALOG = {
@@ -272,4 +275,60 @@ export function getHazardByCode(code: string): HazardCatalogItem | undefined {
     return HAZARD_CATALOG[withOut as HazardCode];
   }
   return undefined;
+}
+
+const ADAPTIVE_SOP_BY_PROFILE_AND_CATEGORY: Record<
+  DisabilityProfile,
+  Record<HazardCategory, string>
+> = {
+  KURSI_RODA: {
+    EVACUATION_PATH:
+      "Sisakan lebar jalur bersih minimal 90 cm (setara lebar kursi roda + ruang putar) tanpa kabel atau barang di lantai.",
+    MOBILITY_BARRIER:
+      "Pasang papan miring (ramp) landai dan kosongkan ruang transfer minimal 90x120 cm agar kursi roda dapat langsung didorong.",
+    FALLING_OBJECT:
+      "Kaitkan lemari dan pindahkan benda gantung agar tidak roboh menutup jalur sempit kursi roda saat guncangan.",
+    INFRASTRUCTURE:
+      "Tutup celah lantai/saluran air dan rapikan kabel agar roda kursi roda tidak macet atau tersangkut saat darurat.",
+  },
+  TUNANETRA: {
+    EVACUATION_PATH:
+      "Pastikan lantai 100% bebas barang, kabel, atau pot yang dipindah mendadak agar jalur raba tongkat tetap aman dan hafal.",
+    MOBILITY_BARRIER:
+      "Berikan penanda bertekstur di tepi undakan atau pasang alas anti-slip agar kaki tidak tergelincir saat berjalan tanpa melihat.",
+    FALLING_OBJECT:
+      "Jauhkan perabot rawan jatuh atau pecahan kaca dari area ranjang agar tidak melukai saat meraba jalan keluar.",
+    INFRASTRUCTURE:
+      "Wajib tutup saluran got depan pintu dan ikat kabel tinggi agar tidak membahayakan pengguna tongkat putih.",
+  },
+  TUNARUNGU: {
+    EVACUATION_PATH:
+      "Jaga jalur keluar tetap terbuka dan pastikan pintu kamar tidak terhalang agar anggota keluarga bisa memberi sinyal visual langsung.",
+    MOBILITY_BARRIER:
+      "Atur letak ranjang menghadap pintu dan siapkan senter berkedip/lampu darurat di meja kasur sebagai penanda jika sirine berbunyi.",
+    FALLING_OBJECT:
+      "Amankan benda di atas tempat tidur dan lemari tinggi karena guncangan awal mungkin menjadi satu-satunya tanda bahaya.",
+    INFRASTRUCTURE:
+      "Rapikan colokan listrik dan pasang lampu darurat otomatis mati-lampu (emergency lamp) yang langsung menyala saat listrik padam.",
+  },
+  LANSIA: {
+    EVACUATION_PATH:
+      "Singkirkan benda kecil di lantai agar langkah lansia tetap stabil dan tidak tersandung saat berjalan terburu-buru.",
+    MOBILITY_BARRIER:
+      "Siapkan pegangan tangan, alas anti-slip, dan tinggi tempat tidur ideal agar lansia dapat bangun cepat tanpa kehilangan keseimbangan.",
+    FALLING_OBJECT:
+      "Kencangkan lemari ke dinding dan pindahkan benda berat di atas kasur agar lansia terlindungi selama guncangan awal.",
+    INFRASTRUCTURE:
+      "Pastikan penerangan jalur keluar terang serta tutup got depan pintu agar aman dilewati lansia bertongkat.",
+  },
+};
+
+export function getAdaptiveSopForHazard(
+  hazard: Pick<HazardCatalogItem, "category" | "adaptive_sop">,
+  profile: DisabilityProfile
+): string {
+  return (
+    hazard.adaptive_sop?.[profile] ||
+    ADAPTIVE_SOP_BY_PROFILE_AND_CATEGORY[profile][hazard.category]
+  );
 }

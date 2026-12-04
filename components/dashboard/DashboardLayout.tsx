@@ -25,6 +25,7 @@ interface DashboardLayoutProps {
   onSearchChange?: (value: string) => void;
   statusPill?: React.ReactNode;
   topBanner?: React.ReactNode;
+  accessibilityBar?: React.ReactNode;
   onLogout: () => void;
   loggingOut?: boolean;
   settingsHref?: string;
@@ -42,6 +43,7 @@ export function DashboardLayout({
   onSearchChange,
   statusPill,
   topBanner,
+  accessibilityBar,
   onLogout,
   loggingOut = false,
   settingsHref,
@@ -136,7 +138,9 @@ export function DashboardLayout({
 
   return (
     <div
-      className="min-h-screen flex bg-[#FBFBFB] text-[#1C1A27] text-[17px] leading-[1.55]"
+      className={`min-h-screen flex bg-[#FBFBFB] text-[#1C1A27] text-[17px] leading-[1.55] ${
+        accessibilityBar ? "warga-accessible-shell" : ""
+      }`}
       style={{ fontFamily: 'var(--font-atkinson), system-ui, sans-serif' }}
     >
       {/* Desktop / Tablet Vertical Sidebar */}
@@ -357,10 +361,15 @@ export function DashboardLayout({
             </div>
           </div>
 
+          {accessibilityBar}
           {topBanner}
         </header>
 
-        <main className="flex-1 w-full max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8 space-y-6">
+        <main
+          className={`flex-1 w-full max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8 space-y-6 ${
+            accessibilityBar ? "warga-accessible-content" : ""
+          }`}
+        >
           {children}
         </main>
       </div>

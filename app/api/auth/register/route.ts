@@ -31,12 +31,15 @@ const RegisterWargaSchema = z.object({
   longitude: z.number().optional().nullable(),
   vulnerabilityType: z
     .enum([
+      "LANSIA",
       "KURSI_RODA",
+      "TUNANETRA",
+      "TUNARUNGU",
+      "LANSIA_MANDIRI",
       "GANGGUAN_PENGLIHATAN",
       "BEDRIDDEN",
-      "LANSIA_MANDIRI",
     ])
-    .default("KURSI_RODA"),
+    .default("LANSIA"),
   companionCount: z.number().int().min(0).max(10).default(1),
   pin: z
     .string()
@@ -113,7 +116,9 @@ export async function POST(req: Request) {
         companionCount: parsed.data.companionCount,
         latestScore:
           parsed.data.vulnerabilityType === "KURSI_RODA" ||
-          parsed.data.vulnerabilityType === "BEDRIDDEN"
+          parsed.data.vulnerabilityType === "TUNANETRA" ||
+          parsed.data.vulnerabilityType === "BEDRIDDEN" ||
+          parsed.data.vulnerabilityType === "GANGGUAN_PENGLIHATAN"
             ? 72
             : 48,
         publicLogisticsLabel,

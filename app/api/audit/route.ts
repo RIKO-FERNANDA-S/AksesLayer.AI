@@ -605,7 +605,14 @@ DAFTAR KODE BAHAYA RESMI STANDAR BNPB:
       category: vulnerable_category,
       confirmedHazards: confirmedInit,
       healthyHelpersCount: healthy_helpers_count,
+      disabilityProfile: household.vulnerabilityType || vulnerabilityType,
     });
+
+    // Pastikan catatan dispatch komunitas memakai instruksi taktis non-sensitif dari engine
+    communityMetadata = {
+      ...communityMetadata,
+      public_dispatch_note: initialTriage.public_dispatch_note,
+    };
 
     // 5. Simpan CaptureNote & PersonalAdvisory (Tanpa Menyimpan Foto Mentah!)
     const captureZone: "KAMAR" | "GANG" = zone2_outdoor_image ? "GANG" : "KAMAR";
@@ -619,6 +626,7 @@ DAFTAR KODE BAHAYA RESMI STANDAR BNPB:
         scoreBefore: Math.round(initialTriage.scores.finalScore),
         personalMessage: personalAdvisoryData.personalMessage,
         priorityActions: personalAdvisoryData.priorityActions,
+        publicLogisticsLabel: initialTriage.public_dispatch_note,
       });
 
     const updatedHousehold = await householdRepository.findOrCreateHousehold({
@@ -629,6 +637,7 @@ DAFTAR KODE BAHAYA RESMI STANDAR BNPB:
     return NextResponse.json({
       detected_hazards: finalHazards,
       spatial_observation_notes: observationNote,
+      adaptive_sop: initialTriage.adaptive_sop,
       family_action_plan: familyActionPlan,
       community_triage_metadata: communityMetadata,
       household: updatedHousehold,

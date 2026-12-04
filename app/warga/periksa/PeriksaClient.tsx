@@ -10,9 +10,20 @@ import {
 } from "@/components/dashboard/DashboardLayout";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { MaterialIcon } from "@/components/dashboard/MaterialIcon";
+import { AccessibilityBar } from "@/components/warga/AccessibilityBar";
+import {
+  EmergencyActiveBanner,
+  saveAdaptiveSopOfflineCache,
+} from "@/components/warga/EmergencyActiveBanner";
 import { getHazardByCode } from "@/lib/hazard-catalog";
 import { calculateDeterministicTriage } from "@/lib/triage-engine";
-import type { ConfirmedHazard, VulnerableCategory } from "@/lib/contracts";
+import {
+  getDisabilityProfileMeta,
+  mapProfileToVulnerableCategory,
+  normalizeDisabilityProfile,
+} from "@/lib/disability-profile";
+import { speakText } from "@/lib/speech";
+import type { ConfirmedHazard } from "@/lib/contracts";
 
 const MAX_FILE_BYTES = 12 * 1024 * 1024; // 12 MB
 const MAX_UPLOAD_DIMENSION = 1600;
@@ -80,6 +91,7 @@ interface FindingItem {
   label: string;
   detail: string;
   mitigation?: string;
+  adaptiveTip?: string;
   timeEstimate?: string;
   riskLevel?: "HIGH" | "MEDIUM" | "LOW";
   weight: number;
@@ -91,23 +103,11 @@ interface InspectionResult {
   score: number;
   observationNote: string;
   personalMessage: string;
+  adaptiveSop: string[];
   priorityActions: string[];
   isFallback: boolean;
   findings: FindingItem[];
   saved: boolean;
-}
-
-function mapVulnerabilityToCategory(
-  vulnerabilityType?: string
-): VulnerableCategory {
-  if (
-    vulnerabilityType === "KURSI_RODA" ||
-    vulnerabilityType === "BEDRIDDEN" ||
-    vulnerabilityType === "GANGGUAN_PENGLIHATAN"
-  ) {
-    return "FULL_WHEELCHAIR_OR_BLIND";
-  }
-  return "ELDERLY_CANE_OR_DEAF";
 }
 
 interface PeriksaClientProps {
@@ -348,6 +348,7 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
               label: string;
               detail: string;
               mitigation?: string;
+              adaptiveTip?: string;
               timeEstimate?: string;
               riskLevel?: "HIGH" | "MEDIUM" | "LOW";
               weight: number;
@@ -358,11 +359,19 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
           )
         : [];
 
+      const profileMeta = getDisabilityProfileMeta(household?.vulnerabilityType);
+      const nextAdaptiveSop =
+        Array.isArray(data.adaptiveSop) && data.adaptiveSop.length > 0
+          ? data.adaptiveSop
+          : profileMeta.baseAdaptiveSop;
+      saveAdaptiveSopOfflineCache(nextAdaptiveSop);
+
       setResult({
         noteId: String(data.noteId || ""),
         score: Number(data.score ?? 50),
         observationNote: String(data.observationNote || ""),
         personalMessage: String(data.personalMessage || ""),
+        adaptiveSop: nextAdaptiveSop,
         priorityActions: Array.isArray(data.priorityActions)
           ? data.priorityActions
           : [],
@@ -380,14 +389,14 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
     }
   };
 
-  const handleToggleFinding = (index: number) => {
+  const handleSetFindingConfirmed = (index: number, confirmed: boolean) => {
     setResult((prev) => {
       if (!prev) return prev;
       const nextFindings = prev.findings.map((item, idx) =>
-        idx === index ? { ...item, checked: !item.checked } : item
+        idx === index ? { ...item, checked: confirmed } : item
       );
 
-      // Hitung ulang skor secara deterministik memakai rumus resmi BNPB
+      // Hitung ulang skor & SOP adaptif sesuai rumus keselamatan rumah BNPB
       const confirmedPayload: ConfirmedHazard[] = nextFindings
         .map((f) => {
           const cat = getHazardByCode(f.code);
@@ -405,15 +414,19 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
         .filter((x): x is ConfirmedHazard => x !== null);
 
       const triage = calculateDeterministicTriage({
-        category: mapVulnerabilityToCategory(household?.vulnerabilityType),
+        category: mapProfileToVulnerableCategory(household?.vulnerabilityType),
         healthyHelpersCount: household?.companionCount ?? 1,
         confirmedHazards: confirmedPayload,
+        disabilityProfile: normalizeDisabilityProfile(
+          household?.vulnerabilityType
+        ),
       });
 
       return {
         ...prev,
         findings: nextFindings,
         score: Math.round(triage.finalScore),
+        adaptiveSop: triage.adaptive_sop,
         saved: false,
       };
     });
@@ -535,6 +548,10 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
     .map((w) => w[0]?.toUpperCase())
     .join("");
   const scoreStatus = result ? getScoreStatus(result.score) : null;
+  const profileMeta = getDisabilityProfileMeta(household?.vulnerabilityType);
+  const pageSpeechSummary = result
+    ? `Hasil pemeriksaan rumah Anda mendapat skor ${result.score} dari 100 dengan status ${scoreStatus?.label}. ${result.observationNote}. ${result.priorityActions.join(". ")}`
+    : "Halaman Periksa Rumah Anda. Pilih foto kamar tidur dan foto teras, pintu, dan gang, lalu ketuk Periksa Foto.";
 
   return (
     <DashboardLayout
@@ -546,6 +563,7 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
       loggingOut={loggingOut}
       settingsHref="/warga/pengaturan"
       settingsLabel="Pengaturan Keluarga"
+      accessibilityBar={<AccessibilityBar pageSummaryText={pageSpeechSummary} />}
       statusPill={
         isOnline ? (
           <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#ECF7EE] border border-[#B7E0C0] text-[#166534] text-[14px] font-bold">
@@ -577,6 +595,15 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
       }
     >
       <div className="max-w-[780px] space-y-6 text-[18px] leading-[1.6]">
+        <EmergencyActiveBanner
+          familyCode={household?.familyCode}
+          familyName={household?.familyName}
+          streetAddress={household?.streetAddress}
+          rtCode={household?.rtCode}
+          vulnerabilityType={household?.vulnerabilityType}
+          adaptiveSop={result?.adaptiveSop || profileMeta.baseAdaptiveSop}
+        />
+
         <DashboardHeader
           title="Periksa Rumah Anda"
           description="Ambil atau pilih foto kamar tidur dan area pintu keluar agar jalur evakuasi keluarga tetap aman."
@@ -600,12 +627,26 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
               aria-labelledby="hasil-skor-heading"
               className="bg-white rounded-[20px] border border-[#E4E2F2] p-6 space-y-4"
             >
-              <h2
-                id="hasil-skor-heading"
-                className="text-[18px] font-bold text-[#474553]"
-              >
-                Hasil Pemeriksaan Rumah
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2
+                  id="hasil-skor-heading"
+                  className="text-[18px] font-bold text-[#474553]"
+                >
+                  Hasil Pemeriksaan Rumah
+                </h2>
+                <button
+                  type="button"
+                  onClick={() =>
+                    speakText(
+                      `Skor risiko rumah Anda ${result.score} dari 100, status ${scoreStatus.label}. ${result.observationNote}`
+                    )
+                  }
+                  className="min-h-[48px] px-4 rounded-full border-2 border-[#166534] bg-[#ECF7EE] hover:bg-[#dcf2e1] text-[#166534] font-bold text-[15px] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <MaterialIcon name="volume_up" className="text-[20px]" />
+                  <span>Bacakan Hasil</span>
+                </button>
+              </div>
 
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-baseline gap-1.5">
@@ -646,43 +687,27 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
                   id="daftar-temuan-heading"
                   className="text-[22px] font-bold text-[#1C1A27]"
                 >
-                  Cek Ulang Temuan di Rumah Anda
+                  Konfirmasi Kondisi di Rumah Anda
                 </h2>
                 <p className="text-[18px] text-[#474553]">
                   {result.findings.length > 0
-                    ? "Biarkan tercentang jika benda atau kondisi ini memang ada di rumah. Lepas centang jika tidak sesuai."
+                    ? "Periksa setiap temuan di bawah, lalu ketuk Benar Ada atau Tidak Ada agar perhitungan sesuai kenyataan."
                     : "Tidak ditemukan rintangan berbahaya yang menonjol pada kedua foto rumah Anda."}
                 </p>
               </div>
 
               {result.findings.length > 0 && (
-                <div className="space-y-3">
+                <div className="space-y-4">
                   {result.findings.map((item, idx) => (
-                    <label
+                    <article
                       key={`${item.code}-${idx}`}
-                      className={`min-h-[76px] p-4 rounded-[16px] border-2 flex items-start gap-4 cursor-pointer focus-within:outline-[3px] focus-within:outline-[#A21CAD] focus-within:outline-offset-[2px] ${
+                      className={`p-4 sm:p-5 rounded-[16px] border-2 space-y-3 ${
                         item.checked
                           ? "border-[#4330AB] bg-[#F1EEFF]/60"
                           : "border-[#E4E2F2] bg-[#FBFBFB]"
                       }`}
                     >
-                      <input
-                        type="checkbox"
-                        checked={item.checked}
-                        onChange={() => handleToggleFinding(idx)}
-                        className="sr-only"
-                      />
-                      <span
-                        aria-hidden="true"
-                        className={`w-9 h-9 rounded-[10px] border-2 grid place-items-center shrink-0 mt-0.5 ${
-                          item.checked
-                            ? "bg-[#4330AB] border-[#4330AB] text-white"
-                            : "bg-white border-[#474553] text-transparent"
-                        }`}
-                      >
-                        <MaterialIcon name="check" className="text-[24px]" />
-                      </span>
-                      <div className="flex-1 min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-[14px] font-bold text-[#4330AB]">
                             {item.zone === "TERAS"
@@ -700,25 +725,129 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
                             </span>
                           )}
                         </div>
-                        <span className="block text-[18px] font-bold text-[#1C1A27] leading-snug">
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            speakText(
+                              `${item.zone === "TERAS" ? "Area Teras dan Pintu" : "Area Kamar Tidur"}. ${item.label}. ${item.detail || ""}. ${item.mitigation ? "Saran perbaikan: " + item.mitigation : ""}`
+                            )
+                          }
+                          aria-label={`Bacakan temuan ${item.label}`}
+                          className="min-h-[40px] px-3 rounded-full border border-[#166534] bg-[#ECF7EE] text-[#166534] font-bold text-[14px] inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <MaterialIcon name="volume_up" className="text-[18px]" />
+                          <span>Bacakan</span>
+                        </button>
+                      </div>
+
+                      <div className="space-y-1">
+                        <p className="text-[18px] font-bold text-[#1C1A27] leading-snug">
                           {item.label}
-                        </span>
+                        </p>
                         {item.detail && item.detail !== item.label && (
-                          <span className="block text-[17px] text-[#474553] leading-snug">
+                          <p className="text-[17px] text-[#474553] leading-snug">
                             {item.detail}
-                          </span>
+                          </p>
                         )}
                         {item.mitigation && (
-                          <span className="block text-[16px] text-[#166534] bg-[#ECF7EE] border border-[#B7E0C0] rounded-[12px] px-3 py-2 mt-1.5 font-semibold leading-snug">
+                          <p className="text-[16px] text-[#166534] bg-[#ECF7EE] border border-[#B7E0C0] rounded-[12px] px-3 py-2 mt-1.5 font-semibold leading-snug">
                             Saran perbaikan: {item.mitigation}
-                          </span>
+                          </p>
+                        )}
+                        {item.adaptiveTip && (
+                          <p className="text-[15px] text-[#4330AB] bg-white border border-[#C9C4D5] rounded-[12px] px-3 py-2 mt-1.5 font-semibold leading-snug">
+                            Penyesuaian ({profileMeta.label}): {item.adaptiveTip}
+                          </p>
                         )}
                       </div>
-                    </label>
+
+                      {/* 2 Tombol Besar Warga-able: Benar Ada & Tidak Ada */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                        <button
+                          type="button"
+                          aria-pressed={item.checked}
+                          onClick={() => handleSetFindingConfirmed(idx, true)}
+                          className={`min-h-[48px] px-4 rounded-full border-2 font-bold text-[16px] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${
+                            item.checked
+                              ? "bg-[#4330AB] border-[#4330AB] text-white"
+                              : "bg-white border-[#4330AB] text-[#4330AB] hover:bg-[#F1EEFF]"
+                          }`}
+                        >
+                          <MaterialIcon name="check_circle" className="text-[20px]" />
+                          <span>Benar Ada</span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={!item.checked}
+                          onClick={() => handleSetFindingConfirmed(idx, false)}
+                          className={`min-h-[48px] px-4 rounded-full border-2 font-bold text-[16px] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${
+                            !item.checked
+                              ? "bg-[#166534] border-[#166534] text-white"
+                              : "bg-white border-[#C9C4D5] text-[#474553] hover:bg-[#FBFBFB]"
+                          }`}
+                        >
+                          <MaterialIcon name="cancel" className="text-[20px]" />
+                          <span>Tidak Ada</span>
+                        </button>
+                      </div>
+                    </article>
                   ))}
                 </div>
               )}
             </section>
+
+            {/* SOP ADAPTIF KHUSUS DIFABEL / LANSIA */}
+            {result.adaptiveSop.length > 0 && (
+              <section
+                aria-labelledby="sop-adaptif-heading"
+                className="bg-white rounded-[20px] border border-[#E4E2F2] p-6 space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2
+                      id="sop-adaptif-heading"
+                      className="text-[22px] font-bold text-[#1C1A27]"
+                    >
+                      SOP Evakuasi Khusus ({profileMeta.label})
+                    </h2>
+                    <p className="text-[16px] text-[#474553]">
+                      Panduan keselamatan tambahan sesuai kondisi penghuni di
+                      rumah Anda.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      speakText(
+                        `Panduan evakuasi khusus untuk ${profileMeta.label}. ${result.adaptiveSop.join(". ")}`
+                      )
+                    }
+                    className="min-h-[48px] px-4 rounded-full border-2 border-[#166534] bg-[#ECF7EE] hover:bg-[#dcf2e1] text-[#166534] font-bold text-[15px] inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <MaterialIcon name="volume_up" className="text-[20px]" />
+                    <span>Bacakan SOP</span>
+                  </button>
+                </div>
+
+                <ul className="space-y-2.5 list-none p-0 m-0">
+                  {result.adaptiveSop.map((sop, idx) => (
+                    <li
+                      key={idx}
+                      className="p-3.5 rounded-[14px] bg-[#F1EEFF]/50 border border-[#E4E2F2] flex items-start gap-3"
+                    >
+                      <MaterialIcon
+                        name="verified_user"
+                        className="text-[22px] text-[#4330AB] shrink-0 mt-0.5"
+                      />
+                      <span className="text-[17px] text-[#1C1A27] leading-snug">
+                        {sop}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
 
             {result.priorityActions.length > 0 && (
               <section

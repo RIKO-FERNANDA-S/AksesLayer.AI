@@ -5,6 +5,10 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { DashboardWidget } from "@/components/dashboard/DashboardWidget";
 import { MaterialIcon } from "@/components/dashboard/MaterialIcon";
+import {
+  DISABILITY_PROFILE_OPTIONS,
+  normalizeDisabilityProfile,
+} from "@/lib/disability-profile";
 
 const RESOLVED_STEPS_STORAGE_PREFIX = "sikawal_resolved_steps_";
 
@@ -15,33 +19,6 @@ const KELURAHAN_OPTIONS = [
   { code: "KEL-DUKUH-MENANGGAL", label: "Kel. Dukuh Menanggal" },
   { code: "KEL-WONOKROMO", label: "Kel. Wonokromo" },
 ];
-
-const VULNERABILITY_OPTIONS = [
-  {
-    value: "LANSIA_MANDIRI",
-    label: "Lansia Mandiri",
-    desc: "Bisa berjalan sendiri atau memakai tongkat",
-    icon: "elderly",
-  },
-  {
-    value: "KURSI_RODA",
-    label: "Pengguna Kursi Roda",
-    desc: "Difabel daksa atau butuh jalur landai/ramp",
-    icon: "accessible",
-  },
-  {
-    value: "GANGGUAN_PENGLIHATAN",
-    label: "Gangguan Penglihatan",
-    desc: "Tunanetra atau low-vision, butuh jalur bersih",
-    icon: "visibility_off",
-  },
-  {
-    value: "BEDRIDDEN",
-    label: "Tirah Baring / Bedridden",
-    desc: "Butuh tandu evakuasi & bantuan penuh",
-    icon: "bed",
-  },
-] as const;
 
 const COMPANION_QUICK_OPTIONS = [0, 1, 2, 3, 4];
 
@@ -84,7 +61,7 @@ export function WargaSettingsPanel({
     household?.streetAddress || "Jl. Ketintang Baru"
   );
   const [vulnerabilityType, setVulnerabilityType] = useState(
-    household?.vulnerabilityType || "KURSI_RODA"
+    normalizeDisabilityProfile(household?.vulnerabilityType)
   );
   const [companionCount, setCompanionCount] = useState<number>(
     household?.companionCount ?? 1
@@ -219,7 +196,7 @@ export function WargaSettingsPanel({
         setKelurahanCode(data.household.kelurahanCode || kelurahanCode);
         setStreetAddress(data.household.streetAddress || streetAddress);
         setVulnerabilityType(
-          data.household.vulnerabilityType || vulnerabilityType
+          normalizeDisabilityProfile(data.household.vulnerabilityType)
         );
         setCompanionCount(data.household.companionCount ?? companionCount);
         setHasPin(Boolean(data.household.hasPin));
@@ -491,7 +468,7 @@ export function WargaSettingsPanel({
               Kondisi Difabel / Lansia di Rumah
             </legend>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {VULNERABILITY_OPTIONS.map((opt) => {
+              {DISABILITY_PROFILE_OPTIONS.map((opt) => {
                 const selected = vulnerabilityType === opt.value;
                 return (
                   <label

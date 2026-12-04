@@ -9,10 +9,10 @@ import { SikawalLogo } from "@/components/ui/SikawalLogo";
 type MainTab = "WARGA" | "PETUGAS";
 type StaffRole = "RT" | "BPBD";
 type VulnerabilityCode =
-  | "LANSIA_MANDIRI"
+  | "LANSIA"
   | "KURSI_RODA"
-  | "GANGGUAN_PENGLIHATAN"
-  | "BEDRIDDEN";
+  | "TUNANETRA"
+  | "TUNARUNGU";
 
 const LOCAL_STORAGE_CACHE_KEY = "kawal_ai_household_offline_cache_v2";
 
@@ -29,14 +29,10 @@ const VULNERABILITY_OPTIONS: {
   label: string;
   icon: string;
 }[] = [
-  { value: "LANSIA_MANDIRI", label: "Lansia Mandiri", icon: "elderly" },
+  { value: "LANSIA", label: "Lansia", icon: "elderly" },
   { value: "KURSI_RODA", label: "Pengguna Kursi Roda", icon: "accessible" },
-  {
-    value: "GANGGUAN_PENGLIHATAN",
-    label: "Gangguan Penglihatan",
-    icon: "visibility_off",
-  },
-  { value: "BEDRIDDEN", label: "Tirah Baring", icon: "bed" },
+  { value: "TUNANETRA", label: "Tunanetra", icon: "visibility_off" },
+  { value: "TUNARUNGU", label: "Tunarungu", icon: "hearing_disabled" },
 ];
 
 const COMPANION_OPTIONS = [
@@ -97,7 +93,7 @@ export default function UnifiedRegisterPage() {
   } | null>(null);
   const [locatingGps, setLocatingGps] = useState(false);
   const [vulnerabilityType, setVulnerabilityType] =
-    useState<VulnerabilityCode>("LANSIA_MANDIRI");
+    useState<VulnerabilityCode>("LANSIA");
   const [companionCount, setCompanionCount] = useState(1);
   const [pin, setPin] = useState("");
   const [showPin, setShowPin] = useState(false);

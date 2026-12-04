@@ -4,19 +4,23 @@ import { cookies } from "next/headers";
 import { GoogleGenAI, Type, Schema } from "@google/genai";
 import {
   ALL_HAZARD_CODES,
+  getAdaptiveSopForHazard,
   getHazardByCode,
 } from "@/lib/hazard-catalog";
 import {
   calculateDeterministicTriage,
   initializeConfirmedHazards,
 } from "@/lib/triage-engine";
+import {
+  mapProfileToVulnerableCategory,
+  normalizeDisabilityProfile,
+} from "@/lib/disability-profile";
 import { householdRepository } from "@/lib/prisma";
 import {
   DEVICE_COOKIE_NAME,
   DeviceSessionPayload,
   verifyToken,
 } from "@/lib/auth-security";
-import type { VulnerableCategory } from "@/lib/contracts";
 
 const MAX_FILE_BYTES = 12 * 1024 * 1024; // 12 MB
 
@@ -91,19 +95,6 @@ const FALLBACK_FINDINGS = [
       "Undakan di teras atau pintu keluar belum memiliki papan miring (ramp).",
   },
 ];
-
-function mapVulnerabilityToCategory(
-  vulnerabilityType: string
-): VulnerableCategory {
-  if (
-    vulnerabilityType === "KURSI_RODA" ||
-    vulnerabilityType === "BEDRIDDEN" ||
-    vulnerabilityType === "GANGGUAN_PENGLIHATAN"
-  ) {
-    return "FULL_WHEELCHAIR_OR_BLIND";
-  }
-  return "ELDERLY_CANE_OR_DEAF";
-}
 
 function validatePhotoFile(file: FormDataEntryValue | null, zoneLabel: string) {
   if (!file || !(file instanceof File) || file.size === 0) {
@@ -180,6 +171,7 @@ export async function POST(req: Request) {
       String(formData.get("rt_code") || "").trim() || "RT05-RW02";
     const vulnerabilityType =
       String(formData.get("vulnerability_type") || "").trim() || "KURSI_RODA";
+    const disabilityProfile = normalizeDisabilityProfile(vulnerabilityType);
     const companionCount = Math.max(
       0,
       Number(formData.get("companion_count") ?? 1) || 0
@@ -210,7 +202,7 @@ export async function POST(req: Request) {
             )
             .join("\n");
 
-    const vulnerableCategory = mapVulnerabilityToCategory(vulnerabilityType);
+    const vulnerableCategory = mapProfileToVulnerableCategory(vulnerabilityType);
 
     const inspectionPrompt = `
 PERAN:
@@ -398,6 +390,7 @@ DAFTAR KODE BAHAYA RESMI STANDAR BNPB:
       category: vulnerableCategory,
       healthyHelpersCount: companionCount,
       confirmedHazards,
+      disabilityProfile,
     });
 
     const initialScore = Math.round(triage.finalScore);
@@ -411,6 +404,7 @@ DAFTAR KODE BAHAYA RESMI STANDAR BNPB:
       scoreBefore: initialScore,
       personalMessage,
       priorityActions: priorityActions.slice(0, 3),
+      publicLogisticsLabel: triage.public_dispatch_note,
     });
 
     const findings = detectedHazards.map((item) => {
@@ -421,6 +415,9 @@ DAFTAR KODE BAHAYA RESMI STANDAR BNPB:
         label: cat?.name_id || item.visual_evidence,
         detail: item.visual_evidence || cat?.official_mitigation || "",
         mitigation: cat?.official_mitigation || "",
+        adaptiveTip: cat
+          ? getAdaptiveSopForHazard(cat, disabilityProfile)
+          : undefined,
         timeEstimate: cat?.quick_fix_time_estimate || "15 menit",
         riskLevel: cat?.risk_level || "MEDIUM",
         weight: cat?.weight ?? 15,
@@ -433,8 +430,11 @@ DAFTAR KODE BAHAYA RESMI STANDAR BNPB:
       isFallback: !aiSucceeded,
       noteId: saved.note.id,
       score: initialScore,
+      disabilityProfile,
       observationNote,
       personalMessage,
+      adaptiveSop: triage.adaptive_sop,
+      publicDispatchNote: triage.public_dispatch_note,
       findings,
       priorityActions: priorityActions.slice(0, 3),
     });

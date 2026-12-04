@@ -15,6 +15,11 @@ import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { DashboardWidget } from "@/components/dashboard/DashboardWidget";
 import { MaterialIcon } from "@/components/dashboard/MaterialIcon";
+import {
+  useEmergency,
+  type CitizenCheckinStatus,
+} from "@/contexts/EmergencyContext";
+import { getDisabilityProfileMeta } from "@/lib/disability-profile";
 
 const RtInteractiveMap = dynamic(
   () => import("@/components/rt/RtInteractiveMap"),
@@ -73,6 +78,39 @@ function getRiskBadgeConfig(riskLevel: "Tinggi" | "Sedang" | "Aman") {
   };
 }
 
+function getCheckinBadgeConfig(status: CitizenCheckinStatus) {
+  if (status === "BUTUH_BANTUAN") {
+    return {
+      label: "BUTUH BANTUAN",
+      icon: "sos",
+      badgeClass: "bg-[#DC2626] text-white border-[#991B1B]",
+    };
+  }
+  if (status === "AMAN") {
+    return {
+      label: "AMAN",
+      icon: "check_circle",
+      badgeClass: "bg-[#ECF7EE] text-[#166534] border-[#166534]",
+    };
+  }
+  return {
+    label: "BELUM LAPOR",
+    icon: "schedule",
+    badgeClass: "bg-[#FEF3C7] text-[#92400E] border-[#D97706]",
+  };
+}
+
+function getPublicDispatchNoteForHousehold(item: SanitizedRtHouseholdItem): string {
+  const meta = getDisabilityProfileMeta(item.vulnerabilityType);
+  const helperNote =
+    item.companionCount <= 0
+      ? "Penghuni sendiri di rumah; prioritaskan penjemputan."
+      : item.companionCount === 1
+      ? "Hanya 1 pendamping di rumah."
+      : "Tersedia 2+ pendamping di rumah.";
+  return `${meta.volunteerDispatchNote} (${helperNote})`;
+}
+
 function isEstimatedCoordinate(item: SanitizedRtHouseholdItem): boolean {
   const nearFallbackCenter =
     Math.abs(item.latitude - -7.3135) < 0.00055 &&
@@ -86,6 +124,15 @@ export function RtDashboardClient({
   initialHouseholds,
 }: RtDashboardClientProps) {
   const router = useRouter();
+  const {
+    emergency,
+    hydrated: emergencyHydrated,
+    triggerBmkgAuto,
+    triggerRtManual,
+    deactivateEmergency,
+    getCitizenCheckin,
+  } = useEmergency();
+  const [rtAlertInput, setRtAlertInput] = useState("");
 
   const [households, setHouseholds] =
     useState<SanitizedRtHouseholdItem[]>(initialHouseholds);
@@ -154,6 +201,12 @@ export function RtDashboardClient({
 
   const filteredHouseholds = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const checkinRank: Record<CitizenCheckinStatus, number> = {
+      BUTUH_BANTUAN: 0,
+      BELUM_LAPOR: 1,
+      AMAN: 2,
+    };
+
     return [...households]
       .filter((h) => {
         if (quickFilter === "HIGH" && h.riskLevel !== "Tinggi") return false;
@@ -175,8 +228,26 @@ export function RtDashboardClient({
         }
         return true;
       })
-      .sort((a, b) => b.latestScore - a.latestScore);
-  }, [households, quickFilter, searchQuery, estimatedIds]);
+      .sort((a, b) => {
+        const rankA = checkinRank[getCitizenCheckin(a.familyCode)];
+        const rankB = checkinRank[getCitizenCheckin(b.familyCode)];
+        if (rankA !== rankB) return rankA - rankB;
+        return b.latestScore - a.latestScore;
+      });
+  }, [households, quickFilter, searchQuery, estimatedIds, getCitizenCheckin]);
+
+  const checkinSummary = useMemo(() => {
+    let butuhBantuan = 0;
+    let aman = 0;
+    let belumLapor = 0;
+    for (const h of households) {
+      const st = getCitizenCheckin(h.familyCode);
+      if (st === "BUTUH_BANTUAN") butuhBantuan += 1;
+      else if (st === "AMAN") aman += 1;
+      else belumLapor += 1;
+    }
+    return { butuhBantuan, aman, belumLapor };
+  }, [households, getCitizenCheckin]);
 
   const handleLogout = async () => {
     setLoggingOut(true);
@@ -395,6 +466,143 @@ export function RtDashboardClient({
         </div>
       )}
 
+      {/* Panel Kontrol Siaga Darurat (2 Jalur Pemicu) */}
+      {(section === "overview" || section === "prioritas") && (
+        <section
+          aria-labelledby="kontrol-darurat-heading"
+          className={`rounded-[20px] border-2 p-5 sm:p-6 space-y-4 ${
+            emergencyHydrated && emergency.status !== "idle"
+              ? "bg-[#FEF2F2] border-[#DC2626]"
+              : "bg-white border-[#E4E2F2]"
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <span
+                className={`w-11 h-11 rounded-[14px] grid place-items-center shrink-0 ${
+                  emergencyHydrated && emergency.status !== "idle"
+                    ? "bg-[#DC2626] text-white"
+                    : "bg-[#F1EEFF] text-[#4330AB]"
+                }`}
+              >
+                <MaterialIcon name="campaign" className="text-[24px]" />
+              </span>
+              <div>
+                <h2
+                  id="kontrol-darurat-heading"
+                  className="text-[20px] font-bold text-[#1C1A27]"
+                >
+                  Kontrol Siaga Darurat
+                </h2>
+                <p className="text-[14px] text-[#474553]">
+                  Aktifkan peringatan evakuasi otomatis (simulasi BMKG) atau
+                  peringatan manual lokal RT.
+                </p>
+              </div>
+            </div>
+
+            <span
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border-2 text-[14px] font-bold ${
+                !emergencyHydrated || emergency.status === "idle"
+                  ? "bg-[#ECF7EE] border-[#166534] text-[#166534]"
+                  : "bg-[#DC2626] border-[#991B1B] text-white"
+              }`}
+            >
+              <MaterialIcon
+                name={
+                  !emergencyHydrated || emergency.status === "idle"
+                    ? "verified_user"
+                    : "warning"
+                }
+                className="text-[18px]"
+              />
+              <span>
+                {!emergencyHydrated || emergency.status === "idle"
+                  ? "Status: Siaga Normal"
+                  : emergency.status === "bmkg_auto"
+                  ? "DARURAT AKTIF (BMKG Otomatis)"
+                  : "DARURAT AKTIF (Peringatan Lokal RT)"}
+              </span>
+            </span>
+          </div>
+
+          {emergencyHydrated && emergency.status !== "idle" && (
+            <div className="p-4 rounded-[14px] bg-white border-2 border-[#DC2626] space-y-2">
+              <p className="text-[15px] font-bold text-[#991B1B]">
+                Pesan Peringatan Aktif: {emergency.message}
+              </p>
+              <div className="flex flex-wrap gap-2 text-[13px] font-bold">
+                <span className="px-3 py-1 rounded-full bg-[#DC2626] text-white">
+                  Butuh Bantuan: {checkinSummary.butuhBantuan}
+                </span>
+                <span className="px-3 py-1 rounded-full bg-[#FEF3C7] text-[#92400E] border border-[#D97706]">
+                  Belum Lapor: {checkinSummary.belumLapor}
+                </span>
+                <span className="px-3 py-1 rounded-full bg-[#ECF7EE] text-[#166534] border border-[#166534]">
+                  Sudah Aman: {checkinSummary.aman}
+                </span>
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+            <button
+              type="button"
+              onClick={() => {
+                triggerBmkgAuto();
+                setStatusNotice(
+                  "Simulasi Peringatan BMKG (Otomatis Paralel) diaktifkan ke seluruh perangkat warga."
+                );
+              }}
+              className="lg:col-span-4 min-h-[52px] px-4 rounded-full bg-[#B45309] hover:bg-[#92400E] text-white font-bold text-[15px] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            >
+              <MaterialIcon name="notifications_active" className="text-[20px]" />
+              <span>Simulasi Peringatan BMKG (Otomatis Paralel)</span>
+            </button>
+
+            <div className="lg:col-span-5 flex flex-col sm:flex-row gap-2">
+              <label htmlFor="rt-emergency-msg" className="sr-only">
+                Pesan peringatan darurat RT
+              </label>
+              <input
+                id="rt-emergency-msg"
+                type="text"
+                value={rtAlertInput}
+                onChange={(e) => setRtAlertInput(e.target.value)}
+                placeholder="Tulis pesan singkat darurat RT (opsional)..."
+                className="flex-1 min-w-0 min-h-[52px] px-4 rounded-full border border-[#C9C4D5] bg-[#FBFBFB] text-[15px] text-[#1C1A27] focus:bg-white focus:border-[#4330AB]"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  triggerRtManual(rtAlertInput);
+                  setStatusNotice(
+                    "Peringatan Darurat RT (Lokal) berhasil dikirim ke mode warga."
+                  );
+                }}
+                className="min-h-[52px] px-5 rounded-full bg-[#DC2626] hover:bg-[#991B1B] text-white font-bold text-[15px] inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer transition-colors"
+              >
+                <MaterialIcon name="campaign" className="text-[20px]" />
+                <span>Kirim Peringatan Darurat RT (Lokal)</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              disabled={!emergencyHydrated || emergency.status === "idle"}
+              onClick={() => {
+                deactivateEmergency();
+                setStatusNotice("Mode Darurat telah dimatikan. Status kembali normal.");
+              }}
+              className="lg:col-span-3 min-h-[52px] px-4 rounded-full border-2 border-[#166534] bg-white hover:bg-[#ECF7EE] disabled:opacity-45 text-[#166534] font-bold text-[15px] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            >
+              <MaterialIcon name="power_settings_new" className="text-[20px]" />
+              <span>Matikan Mode Darurat</span>
+            </button>
+          </div>
+        </section>
+      )}
+
       {section === "overview" ? (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -451,17 +659,35 @@ export function RtDashboardClient({
               <div className="space-y-3">
                 {filteredHouseholds.slice(0, 3).map((item) => {
                   const badge = getRiskBadgeConfig(item.riskLevel);
+                  const checkinStatus = emergencyHydrated
+                    ? getCitizenCheckin(item.familyCode)
+                    : "BELUM_LAPOR";
+                  const checkinBadge = getCheckinBadgeConfig(checkinStatus);
+                  const dispatchNote = getPublicDispatchNoteForHousehold(item);
                   return (
                     <div
                       key={item.id}
-                      className="p-4 rounded-[16px] border border-[#E4E2F2] bg-[#FBFBFB] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      className={`p-4 rounded-[16px] border-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                        checkinStatus === "BUTUH_BANTUAN"
+                          ? "border-[#DC2626] bg-[#FEF2F2]"
+                          : "border-[#E4E2F2] bg-[#FBFBFB]"
+                      }`}
                     >
-                      <div className="space-y-1 min-w-0">
+                      <div className="space-y-1.5 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <span
                             className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[12px] font-bold ${badge.badgeClass}`}
                           >
                             {badge.label} &bull; {item.latestScore}
+                          </span>
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[12px] font-bold ${checkinBadge.badgeClass}`}
+                          >
+                            <MaterialIcon
+                              name={checkinBadge.icon}
+                              className="text-[14px]"
+                            />
+                            <span>{checkinBadge.label}</span>
                           </span>
                           <span className="font-mono text-[13px] font-bold text-[#4330AB]">
                             {item.familyCode}
@@ -472,6 +698,9 @@ export function RtDashboardClient({
                         </p>
                         <p className="text-[14px] text-[#474553]">
                           {item.publicLogisticsLabel}
+                        </p>
+                        <p className="text-[13px] font-semibold text-[#4330AB] bg-[#F1EEFF]/70 border border-[#E4E2F2] rounded-[10px] px-3 py-1.5">
+                          Instruksi Relawan: {dispatchNote}
                         </p>
                       </div>
                       <Link
@@ -755,10 +984,19 @@ export function RtDashboardClient({
                   {filteredHouseholds.map((item) => {
                     const badge = getRiskBadgeConfig(item.riskLevel);
                     const isEstimated = estimatedIds.has(item.id);
+                    const checkinStatus = emergencyHydrated
+                      ? getCitizenCheckin(item.familyCode)
+                      : "BELUM_LAPOR";
+                    const checkinBadge = getCheckinBadgeConfig(checkinStatus);
+                    const dispatchNote = getPublicDispatchNoteForHousehold(item);
                     return (
                       <article
                         key={item.id}
-                        className="rounded-[16px] border border-[#E4E2F2] bg-[#FBFBFB] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                        className={`rounded-[16px] border-2 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                          checkinStatus === "BUTUH_BANTUAN"
+                            ? "border-[#DC2626] bg-[#FEF2F2]"
+                            : "border-[#E4E2F2] bg-[#FBFBFB]"
+                        }`}
                       >
                         <div className="space-y-1.5 min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
@@ -772,6 +1010,15 @@ export function RtDashboardClient({
                               <span>
                                 {badge.label} &bull; {item.latestScore}
                               </span>
+                            </span>
+                            <span
+                              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[13px] font-bold ${checkinBadge.badgeClass}`}
+                            >
+                              <MaterialIcon
+                                name={checkinBadge.icon}
+                                className="text-[15px]"
+                              />
+                              <span>{checkinBadge.label}</span>
                             </span>
                             <span className="font-mono text-[13px] font-bold text-[#4330AB] bg-[#F1EEFF] px-2.5 py-0.5 rounded-full">
                               {item.familyCode}
@@ -791,6 +1038,9 @@ export function RtDashboardClient({
                               className="text-[17px] text-[#4330AB] shrink-0"
                             />
                             <span>{item.publicLogisticsLabel}</span>
+                          </p>
+                          <p className="text-[14px] font-semibold text-[#4330AB] bg-[#F1EEFF]/70 border border-[#E4E2F2] rounded-[12px] px-3 py-2">
+                            Instruksi Relawan: {dispatchNote}
                           </p>
                         </div>
 

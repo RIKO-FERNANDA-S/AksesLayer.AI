@@ -2,7 +2,15 @@
 import { z } from "zod";
 import { ALL_HAZARD_CODES, HazardCode, HazardCatalogItem, getHazardByCode } from "./hazard-catalog";
 
-// 1. Kategori Kerentanan Individu (V_profile)
+// 1. Kategori Kerentanan Individu (V_profile) & Profil Difabel Mode Warga
+export const DisabilityProfileSchema = z.enum([
+  "LANSIA",
+  "KURSI_RODA",
+  "TUNANETRA",
+  "TUNARUNGU",
+]);
+export type DisabilityProfile = z.infer<typeof DisabilityProfileSchema>;
+
 export const VulnerableCategorySchema = z.enum([
   "FULL_WHEELCHAIR_OR_BLIND",
   "ELDERLY_CANE_OR_DEAF",
@@ -122,11 +130,15 @@ export interface TriageResult {
   activeHazards: ConfirmedHazard[];
   resolvedHazards: ConfirmedHazard[];
   unconfirmedHazards: ConfirmedHazard[];
+  adaptive_sop: string[];
+  public_dispatch_note: string;
+  disability_profile?: DisabilityProfile;
   officialRecommendations: {
     hazard_code: HazardCode;
     hazard_name: string;
     risk_level: "HIGH" | "MEDIUM" | "LOW";
     official_mitigation: string;
+    adaptive_tip?: string;
     quick_fix_time_estimate: string;
     visual_evidence: string;
     zone: HazardZone;

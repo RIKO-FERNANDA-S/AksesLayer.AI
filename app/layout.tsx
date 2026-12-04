@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Atkinson_Hyperlegible_Next, Poppins } from "next/font/google";
+import { EmergencyProvider } from "@/contexts/EmergencyContext";
 import "./globals.css";
 
 export const viewport: Viewport = {
@@ -56,7 +57,9 @@ export default function RootLayout({
           href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght@400&display=block"
         />
       </head>
-      <body className="min-h-full flex flex-col bg-[#FBFBFB] text-[#151419]">{children}</body>
+      <body className="min-h-full flex flex-col bg-[#FBFBFB] text-[#151419]">
+        <EmergencyProvider>{children}</EmergencyProvider>
+      </body>
     </html>
   );
 }

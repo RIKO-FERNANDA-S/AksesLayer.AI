@@ -5,13 +5,23 @@
 
 import {
   ConfirmedHazard,
+  DisabilityProfile,
   PriorityCategory,
   TriageResult,
   TriageScoreBreakdown,
   VulnerableCategory,
   AiDetectedHazard,
 } from "./contracts";
-import { getHazardByCode, HAZARD_CATALOG, HazardCode } from "./hazard-catalog";
+import {
+  getAdaptiveSopForHazard,
+  getHazardByCode,
+  HazardCode,
+} from "./hazard-catalog";
+import {
+  getDisabilityProfileMeta,
+  mapProfileToVulnerableCategory,
+  normalizeDisabilityProfile,
+} from "./disability-profile";
 
 export type {
   ConfirmedHazard,
@@ -105,6 +115,7 @@ export function calculateDeterministicTriage(
         category: VulnerableCategory;
         confirmedHazards: ConfirmedHazard[];
         healthyHelpersCount: number;
+        disabilityProfile?: string;
       }
     | VulnerableCategory,
   legacyHazards?: any[],
@@ -113,13 +124,23 @@ export function calculateDeterministicTriage(
   let category: VulnerableCategory;
   let confirmedHazards: ConfirmedHazard[];
   let healthyHelpersCount: number;
+  let disabilityProfile: DisabilityProfile;
 
   if (typeof paramsOrCategory === "object" && paramsOrCategory !== null) {
-    category = paramsOrCategory.category;
+    disabilityProfile = paramsOrCategory.disabilityProfile
+      ? normalizeDisabilityProfile(paramsOrCategory.disabilityProfile)
+      : paramsOrCategory.category === "ELDERLY_CANE_OR_DEAF"
+      ? "LANSIA"
+      : "KURSI_RODA";
+    category = paramsOrCategory.disabilityProfile
+      ? mapProfileToVulnerableCategory(paramsOrCategory.disabilityProfile)
+      : paramsOrCategory.category;
     confirmedHazards = paramsOrCategory.confirmedHazards;
     healthyHelpersCount = paramsOrCategory.healthyHelpersCount;
   } else {
     category = paramsOrCategory;
+    disabilityProfile =
+      paramsOrCategory === "ELDERLY_CANE_OR_DEAF" ? "LANSIA" : "KURSI_RODA";
     healthyHelpersCount = legacyHelpers ?? 0;
     // Map legacy detected hazards if needed
     confirmedHazards = (legacyHazards || []).map((h: any) => ({
@@ -232,20 +253,50 @@ export function calculateDeterministicTriage(
     rationale,
   };
 
-  // 7. Bangun Rekomendasi Resmi BNPB Deterministik
+  // 7. Bangun Rekomendasi Resmi BNPB & SOP Adaptif Difabel (Deterministik)
+  const profileMeta = getDisabilityProfileMeta(disabilityProfile);
   const officialRecommendations = activeHazards.map((hazard) => {
     const catalog = getHazardByCode(hazard.hazard_code) || hazard.catalog_data;
+    const adaptiveTip = catalog
+      ? getAdaptiveSopForHazard(catalog, disabilityProfile)
+      : undefined;
     return {
       hazard_code: hazard.hazard_code,
       hazard_name: catalog?.name_id || hazard.hazard_code,
       risk_level: catalog?.risk_level || "MEDIUM",
       official_mitigation: catalog?.official_mitigation || "Singkirkan rintangan dari jalur evakuasi.",
+      adaptive_tip: adaptiveTip,
       quick_fix_time_estimate: catalog?.quick_fix_time_estimate || "15 menit",
       visual_evidence: hazard.visual_evidence,
       zone: hazard.zone,
       is_resolved: hazard.is_resolved,
     };
   });
+
+  // Gabungkan SOP adaptif khusus profil difabel dengan saran spesifik temuan aktif (maksimal 5 poin unik)
+  const adaptiveSopSet = new Set<string>();
+  for (const rec of officialRecommendations) {
+    if (rec.adaptive_tip) adaptiveSopSet.add(rec.adaptive_tip);
+  }
+  for (const baseRule of profileMeta.baseAdaptiveSop) {
+    adaptiveSopSet.add(baseRule);
+  }
+  const adaptive_sop = Array.from(adaptiveSopSet).slice(0, 5);
+
+  // Instruksi taktis relawan RT (non-sensitif, tanpa membocorkan data medis pribadi)
+  const hasStepBarrier = activeHazards.some((h) =>
+    String(h.hazard_code).includes("STEP_NO_RAMP")
+  );
+  const helperSummary =
+    healthyHelpersCount <= 0
+      ? "Penghuni berisiko sendiri di rumah; prioritaskan penjemputan awal."
+      : healthyHelpersCount === 1
+      ? "Hanya 1 pendamping di rumah; butuh bantuan tambahan relawan."
+      : "Tersedia 2+ pendamping di rumah.";
+  const barrierSummary = hasStepBarrier
+    ? " Bawa papan miring (ramp) portabel karena terdapat undakan pintu."
+    : "";
+  const public_dispatch_note = `${profileMeta.volunteerDispatchNote} ${helperSummary}${barrierSummary}`;
 
   return {
     vProfile,
@@ -257,6 +308,9 @@ export function calculateDeterministicTriage(
     activeHazards,
     resolvedHazards,
     unconfirmedHazards,
+    adaptive_sop,
+    public_dispatch_note,
+    disability_profile: disabilityProfile,
     officialRecommendations,
   };
 }

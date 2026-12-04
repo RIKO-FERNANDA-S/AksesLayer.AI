@@ -457,8 +457,11 @@ export function derivePublicLogisticsLabel(params: {
   if (v.includes("BEDRIDDEN")) {
     return "Wajib 2 Relawan + 1 Tandu Evakuasi";
   }
-  if (v.includes("PENGLIHATAN") || v.includes("BLIND")) {
+  if (v.includes("TUNANETRA") || v.includes("PENGLIHATAN") || v.includes("BLIND")) {
     return "Wajib 2 Relawan Pemandu + Penutup Jalur Got";
+  }
+  if (v.includes("TUNARUNGU") || v.includes("DEAF")) {
+    return "Ketuk Pintu & Sinyal Visual Langsung (1–2 Relawan)";
   }
   return params.companionCount === 0
     ? "Wajib 2 Relawan Penjemput Lansia"

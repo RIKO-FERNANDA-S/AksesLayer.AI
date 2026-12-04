@@ -40,8 +40,11 @@ const UpdateProfileSchema = z.object({
   latitude: z.number().min(-90).max(90).optional().nullable(),
   longitude: z.number().min(-180).max(180).optional().nullable(),
   vulnerabilityType: z.enum([
-    "LANSIA_MANDIRI",
+    "LANSIA",
     "KURSI_RODA",
+    "TUNANETRA",
+    "TUNARUNGU",
+    "LANSIA_MANDIRI",
     "GANGGUAN_PENGLIHATAN",
     "BEDRIDDEN",
   ]),

@@ -44,6 +44,70 @@ body {
   animation-play-state: paused;
 }
 
+/* Accessibility: Text Scaling (A- / A+) */
+html[data-text-scale="large"] .warga-accessible-content {
+  font-size: 1.11rem;
+}
+
+html[data-text-scale="xlarge"] .warga-accessible-content {
+  font-size: 1.24rem;
+}
+
+html[data-text-scale="large"] .warga-accessible-content p,
+html[data-text-scale="large"] .warga-accessible-content span,
+html[data-text-scale="large"] .warga-accessible-content label,
+html[data-text-scale="large"] .warga-accessible-content li {
+  line-height: 1.65;
+}
+
+html[data-text-scale="xlarge"] .warga-accessible-content p,
+html[data-text-scale="xlarge"] .warga-accessible-content span,
+html[data-text-scale="xlarge"] .warga-accessible-content label,
+html[data-text-scale="xlarge"] .warga-accessible-content li {
+  line-height: 1.7;
+}
+
+/* Accessibility: High-Contrast Mode */
+html.high-contrast,
+html.high-contrast body {
+  background-color: #FFFFFF !important;
+  color: #000000 !important;
+}
+
+html.high-contrast .warga-accessible-shell,
+html.high-contrast .warga-accessible-shell header,
+html.high-contrast .warga-accessible-shell aside,
+html.high-contrast .warga-accessible-shell main {
+  background-color: #FFFFFF !important;
+  color: #000000 !important;
+  border-color: #000000 !important;
+}
+
+html.high-contrast .warga-accessible-shell section,
+html.high-contrast .warga-accessible-shell article,
+html.high-contrast .warga-accessible-shell [class*="bg-white"],
+html.high-contrast .warga-accessible-shell [class*="bg-[#FBFBFB]"] {
+  background-color: #FFFFFF !important;
+  color: #000000 !important;
+  border-color: #000000 !important;
+  border-width: 2px !important;
+}
+
+html.high-contrast .warga-accessible-shell [class*="text-[#474553]"],
+html.high-contrast .warga-accessible-shell [class*="text-[#4330AB]"] {
+  color: #000000 !important;
+}
+
+html.high-contrast .warga-accessible-shell button:focus-visible,
+html.high-contrast .warga-accessible-shell a:focus-visible,
+html.high-contrast .warga-accessible-shell input:focus-visible,
+html.high-contrast .warga-accessible-shell select:focus-visible,
+html.high-contrast .warga-accessible-shell textarea:focus-visible {
+  outline: 4px solid #000000 !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 6px #FFD400 !important;
+}
+
 /* Accessibility: Prefers Reduced Motion */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
