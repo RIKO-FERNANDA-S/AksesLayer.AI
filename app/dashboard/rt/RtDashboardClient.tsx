@@ -30,6 +30,7 @@ import {
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { getDisabilityProfileMeta } from "@/lib/disability-profile";
 import { showSystemEmergencyNotification } from "@/lib/notifications";
+import { clearLocalSession, saveLocalSession } from "@/lib/local-session";
 import { speakText } from "@/lib/speech";
 
 const RT_HOUSEHOLDS_CACHE_KEY = "sikawal_rt_households_cache_v1";
@@ -186,6 +187,12 @@ export function RtDashboardClient({
     householdsState.length > 0 ? householdsState : cachedRtHouseholds;
 
   useEffect(() => {
+    if (official.role === "RT") {
+      saveLocalSession("RT", "/dashboard/rt");
+    }
+  }, [official.role]);
+
+  useEffect(() => {
     if (typeof window === "undefined" || householdsState.length === 0) return;
     try {
       const raw = JSON.stringify(householdsState);
@@ -311,7 +318,12 @@ export function RtDashboardClient({
 
   const handleLogout = async () => {
     setLoggingOut(true);
-    await fetch("/api/auth/staff-logout", { method: "POST" });
+    clearLocalSession();
+    try {
+      await fetch("/api/auth/staff-logout", { method: "POST" });
+    } catch {
+      // Ignore offline logout fetch failure
+    }
     router.push("/login");
     router.refresh();
   };

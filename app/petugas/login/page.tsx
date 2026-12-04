@@ -4,6 +4,7 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { saveLocalSession, type LocalSessionRole } from "@/lib/local-session";
 import {
   ShieldAlert,
   KeyRound,
@@ -60,7 +61,12 @@ export default function StaffLoginPage() {
         return;
       }
 
-      router.push(data.redirectTo || "/dashboard/rt");
+      const targetRedirect = data.redirectTo || "/dashboard/rt";
+      const detectedRole: LocalSessionRole =
+        targetRedirect.includes("bpbd") ? "BPBD" : "RT";
+      saveLocalSession(detectedRole, targetRedirect);
+
+      router.push(targetRedirect);
       router.refresh();
     } catch {
       setErrorMsg("Terjadi kendala koneksi saat memverifikasi akun petugas.");

@@ -1,9 +1,10 @@
 // app/dashboard/bpbd/BpbdDashboardClient.tsx
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { clearLocalSession, saveLocalSession } from "@/lib/local-session";
 import type { StaffSessionPayload } from "@/lib/auth-security";
 import type { AggregatedBpbdStats } from "@/lib/prisma";
 import {
@@ -33,9 +34,20 @@ export function BpbdDashboardClient({
   const [searchQuery, setSearchQuery] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
 
+  useEffect(() => {
+    if (official.role === "BPBD") {
+      saveLocalSession("BPBD", "/dashboard/bpbd");
+    }
+  }, [official.role]);
+
   const handleLogout = async () => {
     setLoggingOut(true);
-    await fetch("/api/auth/staff-logout", { method: "POST" });
+    clearLocalSession();
+    try {
+      await fetch("/api/auth/staff-logout", { method: "POST" });
+    } catch {
+      // Ignore offline logout fetch failure
+    }
     router.push("/login");
     router.refresh();
   };

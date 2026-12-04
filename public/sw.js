@@ -1,23 +1,51 @@
 // public/sw.js
-const CACHE_NAME = "sikawal-pwa-v1";
-const CORE_SHELL_URLS = [
+const CACHE_NAME = "sikawal-pwa-v2";
+const PRECACHE_URLS = [
   "/",
+  "/login",
+  "/register",
+  "/sandbox",
   "/warga",
+  "/warga/periksa",
   "/warga/panduan",
+  "/warga/catatan",
+  "/warga/riwayat",
+  "/warga/pengaturan",
+  "/dashboard/rt",
+  "/dashboard/rt/peta",
+  "/dashboard/rt/prioritas",
+  "/dashboard/rt/laporan",
+  "/dashboard/bpbd",
+  "/dashboard/bpbd/analitik",
+  "/dashboard/bpbd/klaster",
   "/manifest.json",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
 ];
 
+async function cacheUrlIfValid(cache, url) {
+  try {
+    const isLoginRoute = url === "/login";
+    const req = new Request(url, {
+      cache: "reload",
+      credentials: isLoginRoute ? "omit" : "same-origin",
+    });
+    const res = await fetch(req);
+    if (res && res.status === 200 && !res.redirected) {
+      await cache.put(url, res);
+    }
+  } catch {
+    // Abaikan rute yang gagal diambil saat offline/precache awal
+  }
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
-      Promise.allSettled(
-        CORE_SHELL_URLS.map((url) =>
-          cache.add(new Request(url, { cache: "reload" })).catch(() => null)
-        )
+    caches
+      .open(CACHE_NAME)
+      .then((cache) =>
+        Promise.allSettled(PRECACHE_URLS.map((url) => cacheUrlIfValid(cache, url)))
       )
-    )
   );
   self.skipWaiting();
 });
@@ -34,6 +62,26 @@ self.addEventListener("activate", (event) => {
         )
       )
       .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener("message", (event) => {
+  const data = event.data;
+  if (!data || data.type !== "CACHE_ROUTES" || !Array.isArray(data.urls)) {
+    return;
+  }
+
+  const urlsToWarm = data.urls.filter(
+    (u) => typeof u === "string" && u.startsWith("/")
+  );
+  if (urlsToWarm.length === 0) return;
+
+  event.waitUntil(
+    caches
+      .open(CACHE_NAME)
+      .then((cache) =>
+        Promise.allSettled(urlsToWarm.map((url) => cacheUrlIfValid(cache, url)))
+      )
   );
 });
 
@@ -57,7 +105,11 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     fetch(request)
       .then((networkResponse) => {
-        if (networkResponse && networkResponse.status === 200) {
+        if (
+          networkResponse &&
+          networkResponse.status === 200 &&
+          !networkResponse.redirected
+        ) {
           const cloned = networkResponse.clone();
           caches.open(CACHE_NAME).then((cache) => {
             cache.put(request, cloned).catch(() => null);
@@ -66,12 +118,11 @@ self.addEventListener("fetch", (event) => {
         return networkResponse;
       })
       .catch(async () => {
-        const cached = await caches.match(request);
+        const cached = await caches.match(event.request, {
+          ignoreSearch: true,
+        });
         if (cached) return cached;
-        if (isNavigation) {
-          const homeFallback = await caches.match("/");
-          if (homeFallback) return homeFallback;
-        }
+
         return new Response("Offline", {
           status: 503,
           statusText: "Service Unavailable",

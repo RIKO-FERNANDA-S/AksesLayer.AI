@@ -4,6 +4,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { SikawalLogo } from "@/components/ui/SikawalLogo";
+import { warmPwaRoutesForPath } from "@/components/pwa/PwaRegistrar";
+import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { MaterialIcon } from "./MaterialIcon";
 
 export interface DashboardNavItem {
@@ -50,10 +52,16 @@ export function DashboardLayout({
   settingsLabel = "Pengaturan Keluarga",
   children,
 }: DashboardLayoutProps) {
+  const { isOnline } = useNetworkStatus();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isOnline || typeof window === "undefined") return;
+    void warmPwaRoutesForPath(window.location.pathname || "/");
+  }, [isOnline]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -112,7 +120,13 @@ export function DashboardLayout({
           key={item.id}
           href={item.href}
           title={isIconOnly ? item.label : undefined}
-          onClick={() => setMobileDrawerOpen(false)}
+          onClick={(e) => {
+            setMobileDrawerOpen(false);
+            if (!isOnline && item.href) {
+              e.preventDefault();
+              window.location.assign(item.href);
+            }
+          }}
           className={baseClass}
         >
           {content}
@@ -338,7 +352,13 @@ export function DashboardLayout({
                       <Link
                         href={settingsHref}
                         role="menuitem"
-                        onClick={() => setProfileOpen(false)}
+                        onClick={(e) => {
+                          setProfileOpen(false);
+                          if (!isOnline) {
+                            e.preventDefault();
+                            window.location.assign(settingsHref);
+                          }
+                        }}
                         className="min-h-[44px] px-3 rounded-[12px] hover:bg-[#F1EEFF] text-[#1C1A27] font-semibold text-[15px] flex items-center gap-2"
                       >
                         <MaterialIcon name="settings" className="text-[20px] text-[#4330AB]" />

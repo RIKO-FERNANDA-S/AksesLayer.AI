@@ -5,6 +5,7 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { SikawalLogo } from "@/components/ui/SikawalLogo";
+import { saveLocalSession } from "@/lib/local-session";
 
 type MainTab = "WARGA" | "PETUGAS";
 type StaffRole = "RT" | "BPBD";
@@ -247,12 +248,16 @@ export default function UnifiedRegisterPage() {
         } catch {
           // Ignore storage quota errors
         }
+        saveLocalSession("WARGA", "/warga");
         setCreatedFamilyCode(data.household.familyCode);
         setLoading(false);
         return;
       }
 
-      router.push(data.redirectTo || "/dashboard/rt");
+      const staffTarget =
+        data.redirectTo || (staffRole === "BPBD" ? "/dashboard/bpbd" : "/dashboard/rt");
+      saveLocalSession(staffRole, staffTarget);
+      router.push(staffTarget);
       router.refresh();
     } catch {
       setErrorMsg("Kendala koneksi ke server. Silakan coba lagi.");

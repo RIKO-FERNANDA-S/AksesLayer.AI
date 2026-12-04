@@ -1,7 +1,7 @@
 // app/warga/periksa/PeriksaClient.tsx
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -26,11 +26,48 @@ import {
   normalizeDisabilityProfile,
 } from "@/lib/disability-profile";
 import { speakText } from "@/lib/speech";
+import { clearLocalSession } from "@/lib/local-session";
 import type { ConfirmedHazard } from "@/lib/contracts";
 
 const MAX_FILE_BYTES = 12 * 1024 * 1024; // 12 MB
 const MAX_UPLOAD_DIMENSION = 1600;
 const LOCAL_STORAGE_CACHE_KEY = "kawal_ai_household_offline_cache_v2";
+
+let lastPeriksaCacheRaw: string | null | undefined;
+let lastPeriksaHousehold: HouseholdContext | null = null;
+
+function subscribePeriksaCache(onStoreChange: () => void) {
+  if (typeof window === "undefined") return () => {};
+  const handler = (e: StorageEvent) => {
+    if (e.key === null || e.key === LOCAL_STORAGE_CACHE_KEY) {
+      onStoreChange();
+    }
+  };
+  window.addEventListener("storage", handler);
+  return () => window.removeEventListener("storage", handler);
+}
+
+function getPeriksaCacheSnapshot(): HouseholdContext | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(LOCAL_STORAGE_CACHE_KEY);
+    if (raw === lastPeriksaCacheRaw) return lastPeriksaHousehold;
+    lastPeriksaCacheRaw = raw;
+    if (!raw) {
+      lastPeriksaHousehold = null;
+      return null;
+    }
+    const parsed = JSON.parse(raw) as { household?: HouseholdContext };
+    lastPeriksaHousehold = parsed?.household?.familyCode ? parsed.household : null;
+    return lastPeriksaHousehold;
+  } catch {
+    return null;
+  }
+}
+
+function getServerPeriksaCacheSnapshot(): HouseholdContext | null {
+  return null;
+}
 
 async function compressPhotoForUpload(file: File): Promise<File> {
   if (typeof window === "undefined" || file.size <= 700 * 1024) {
@@ -142,10 +179,16 @@ function getScoreStatus(score: number) {
   };
 }
 
-export function PeriksaClient({ household }: PeriksaClientProps) {
+export function PeriksaClient({ household: propHousehold }: PeriksaClientProps) {
   const router = useRouter();
   const { isOnline } = useNetworkStatus();
   const offlineQueue = useOfflineActionQueue();
+  const cachedHousehold = useSyncExternalStore(
+    subscribePeriksaCache,
+    getPeriksaCacheSnapshot,
+    getServerPeriksaCacheSnapshot
+  );
+  const household = propHousehold || cachedHousehold;
   const [loggingOut, setLoggingOut] = useState(false);
 
   // State foto lokal (tidak memicu pemeriksaan otomatis)
@@ -493,9 +536,10 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
 
   const handleLogout = async () => {
     setLoggingOut(true);
+    clearLocalSession();
     try {
-      await fetch("/api/auth/warga-logout", { method: "POST" });
       localStorage.removeItem(LOCAL_STORAGE_CACHE_KEY);
+      await fetch("/api/auth/warga-logout", { method: "POST" });
     } catch {
       // Ignore
     }

@@ -38,6 +38,7 @@ import {
   mapProfileToVulnerableCategory,
 } from "@/lib/disability-profile";
 import { speakText } from "@/lib/speech";
+import { clearLocalSession, saveLocalSession } from "@/lib/local-session";
 
 const LOCAL_STORAGE_CACHE_KEY = "kawal_ai_household_offline_cache_v2";
 const RESOLVED_STEPS_STORAGE_PREFIX = "sikawal_resolved_steps_";
@@ -353,6 +354,12 @@ export function WargaHomeClient({
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [hitlOpen]);
+
+  useEffect(() => {
+    if (household?.familyCode) {
+      saveLocalSession("WARGA", "/warga");
+    }
+  }, [household?.familyCode]);
 
   useEffect(() => {
     if (household?.vulnerabilityType) {
@@ -799,9 +806,10 @@ export function WargaHomeClient({
 
   const handleLogout = async () => {
     setLoggingOut(true);
+    clearLocalSession();
     try {
-      await fetch("/api/auth/warga-logout", { method: "POST" });
       localStorage.removeItem(LOCAL_STORAGE_CACHE_KEY);
+      await fetch("/api/auth/warga-logout", { method: "POST" });
     } catch {
       // Ignore
     }

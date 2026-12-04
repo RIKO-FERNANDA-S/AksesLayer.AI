@@ -1,10 +1,16 @@
 // app/login/LoginClient.tsx
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { SikawalLogo } from "@/components/ui/SikawalLogo";
+import {
+  clearLocalSession,
+  readLocalSession,
+  saveLocalSession,
+  type LocalSessionRole,
+} from "@/lib/local-session";
 
 type LoginTab = "WARGA" | "PETUGAS";
 
@@ -48,7 +54,31 @@ export function LoginClient() {
   const [showPassword, setShowPassword] = useState(false);
 
   const [loading, setLoading] = useState(false);
+  const [restoringSession, setRestoringSession] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    const savedSession = readLocalSession();
+    if (!savedSession) return;
+
+    const isOffline =
+      typeof navigator !== "undefined" && navigator.onLine === false;
+
+    if (isOffline) {
+      Promise.resolve().then(() => setRestoringSession(true));
+      window.location.replace(savedSession.redirectTo);
+      return;
+    }
+
+    if (savedSession.role === "WARGA") {
+      Promise.resolve().then(() => setRestoringSession(true));
+      router.replace(savedSession.redirectTo);
+      return;
+    }
+
+    // Jika online tetapi cookie petugas belum ada/kedaluwarsa, bersihkan penanda sesi staf lokal agar tidak memicu loop redirect
+    clearLocalSession();
+  }, [router]);
 
   const handleSelectTab = (tab: LoginTab) => {
     setActiveTab(tab);
@@ -96,6 +126,14 @@ export function LoginClient() {
         return;
       }
 
+      const targetRedirect =
+        data.redirectTo ||
+        (data.role === "RT"
+          ? "/dashboard/rt"
+          : data.role === "BPBD"
+            ? "/dashboard/bpbd"
+            : "/warga");
+
       if (payload.role === "WARGA" && data.household) {
         try {
           localStorage.setItem(
@@ -111,9 +149,12 @@ export function LoginClient() {
         } catch {
           // Ignore storage quota error
         }
+        saveLocalSession("WARGA", targetRedirect);
+      } else if (data.role === "RT" || data.role === "BPBD") {
+        saveLocalSession(data.role as LocalSessionRole, targetRedirect);
       }
 
-      router.push(data.redirectTo || "/warga");
+      router.push(targetRedirect);
       router.refresh();
     } catch {
       setErrorMsg("Kendala koneksi ke server. Silakan coba beberapa saat lagi.");
@@ -300,6 +341,15 @@ export function LoginClient() {
             <p className="text-[16px] sm:text-[18px] text-[#474553]">
               Pilih jenis akun Anda untuk melanjutkan.
             </p>
+            {restoringSession && (
+              <div
+                role="status"
+                className="p-3 rounded-[14px] bg-[#ECF7EE] border border-[#166534] text-[#166534] text-[15px] font-bold flex items-center gap-2"
+              >
+                <MaterialIcon name="offline_pin" className="text-[20px] shrink-0" />
+                <span>Sesi tersimpan ditemukan. Membuka halaman utama...</span>
+              </div>
+            )}
           </div>
 
           {/* 2 Tab Sejajar (h-14) */}
