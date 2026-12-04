@@ -6,7 +6,7 @@ export default function WargaLoading() {
     <DashboardShellSkeleton
       title="Memuat Dashboard Warga SIKAWAL..."
       variant="overview"
-      navCount={5}
+      navCount={6}
     />
   );
 }

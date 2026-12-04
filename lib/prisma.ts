@@ -15,6 +15,7 @@ import { computeDeterministicCoordinateFallback } from "./geocoding";
 export interface HouseholdModel {
   id: string;
   familyCode: string;
+  familyName?: string | null;
   pinHash: string | null;
   sessionVersion: number;
   publicLogisticsLabel: string;
@@ -497,6 +498,39 @@ export const householdRepository = {
     };
   },
 
+  async findHouseholdById(
+    householdId: string
+  ): Promise<HouseholdWithRelations | null> {
+    const prisma = getOptionalPrismaClient();
+    if (prisma) {
+      try {
+        const found = await prisma.household.findUnique({
+          where: { id: householdId },
+          include: {
+            notes: {
+              orderBy: { createdAt: "desc" },
+              include: { advisory: true },
+            },
+            advisories: { orderBy: { createdAt: "desc" } },
+          },
+        });
+        if (found) {
+          return {
+            ...JSON.parse(JSON.stringify(found)),
+            hasPin: Boolean(found.pinHash),
+          };
+        }
+      } catch {
+        // Fallback
+      }
+    }
+
+    const db = globalForPrisma.inMemoryDb;
+    const target = db.households.get(householdId);
+    if (!target) return null;
+    return this.assembleHouseholdRelations(target);
+  },
+
   async findHouseholdByCode(
     familyCode: string
   ): Promise<HouseholdWithRelations | null> {
@@ -536,6 +570,7 @@ export const householdRepository = {
 
   async findOrCreateHousehold(params: {
     familyCode?: string;
+    familyName?: string | null;
     householdId?: string;
     rtCode?: string;
     kelurahanCode?: string;
@@ -580,6 +615,7 @@ export const householdRepository = {
 
         if (existing) {
           const hasUpdates =
+            params.familyName !== undefined ||
             params.vulnerabilityType !== undefined ||
             params.companionCount !== undefined ||
             params.latestScore !== undefined ||
@@ -593,6 +629,9 @@ export const householdRepository = {
             existing = await prisma.household.update({
               where: { id: existing.id },
               data: {
+                ...(params.familyName !== undefined
+                  ? { familyName: params.familyName }
+                  : {}),
                 ...(params.vulnerabilityType
                   ? { vulnerabilityType: params.vulnerabilityType }
                   : {}),
@@ -642,6 +681,7 @@ export const householdRepository = {
         const created = await prisma.household.create({
           data: {
             familyCode: codeToUse,
+            familyName: params.familyName ?? null,
             rtCode: params.rtCode || "RT05-RW02",
             kelurahanCode: params.kelurahanCode || "KEL-KETINTANG",
             streetAddress: params.streetAddress || "Jl. Ketintang Baru",
@@ -697,6 +737,7 @@ export const householdRepository = {
       target = {
         id: newId,
         familyCode: code,
+        familyName: params.familyName ?? null,
         pinHash: null,
         sessionVersion: 1,
         publicLogisticsLabel:
@@ -720,6 +761,8 @@ export const householdRepository = {
     } else {
       target = {
         ...target,
+        familyName:
+          params.familyName !== undefined ? params.familyName : target.familyName,
         rtCode: params.rtCode ?? target.rtCode,
         kelurahanCode: params.kelurahanCode ?? target.kelurahanCode,
         streetAddress: params.streetAddress ?? target.streetAddress,
@@ -851,9 +894,95 @@ export const householdRepository = {
     };
   },
 
+  async updateHouseholdProfile(params: {
+    householdId: string;
+    familyName?: string | null;
+    rtCode?: string;
+    kelurahanCode?: string;
+    streetAddress?: string;
+    latitude?: number | null;
+    longitude?: number | null;
+    vulnerabilityType?: string;
+    companionCount?: number;
+    publicLogisticsLabel?: string;
+  }): Promise<HouseholdWithRelations | null> {
+    const prisma = getOptionalPrismaClient();
+    const now = new Date().toISOString();
+
+    if (prisma) {
+      try {
+        const updated = await prisma.household.update({
+          where: { id: params.householdId },
+          data: {
+            ...(params.familyName !== undefined
+              ? { familyName: params.familyName }
+              : {}),
+            ...(params.rtCode !== undefined ? { rtCode: params.rtCode } : {}),
+            ...(params.kelurahanCode !== undefined
+              ? { kelurahanCode: params.kelurahanCode }
+              : {}),
+            ...(params.streetAddress !== undefined
+              ? { streetAddress: params.streetAddress }
+              : {}),
+            ...(params.latitude !== undefined
+              ? { latitude: params.latitude }
+              : {}),
+            ...(params.longitude !== undefined
+              ? { longitude: params.longitude }
+              : {}),
+            ...(params.vulnerabilityType !== undefined
+              ? { vulnerabilityType: params.vulnerabilityType }
+              : {}),
+            ...(params.companionCount !== undefined
+              ? { companionCount: params.companionCount }
+              : {}),
+            ...(params.publicLogisticsLabel !== undefined
+              ? { publicLogisticsLabel: params.publicLogisticsLabel }
+              : {}),
+          },
+          include: {
+            notes: {
+              orderBy: { createdAt: "desc" },
+              include: { advisory: true },
+            },
+            advisories: { orderBy: { createdAt: "desc" } },
+          },
+        });
+        return {
+          ...JSON.parse(JSON.stringify(updated)),
+          hasPin: Boolean(updated.pinHash),
+        };
+      } catch (err) {
+        console.warn("[Prisma Fallback] Update profil keluarga di memori:", err);
+      }
+    }
+
+    const db = globalForPrisma.inMemoryDb;
+    const hh = db.households.get(params.householdId);
+    if (!hh) return null;
+
+    const updated: HouseholdModel = {
+      ...hh,
+      familyName:
+        params.familyName !== undefined ? params.familyName : hh.familyName,
+      rtCode: params.rtCode ?? hh.rtCode,
+      kelurahanCode: params.kelurahanCode ?? hh.kelurahanCode,
+      streetAddress: params.streetAddress ?? hh.streetAddress,
+      latitude: params.latitude !== undefined ? params.latitude : hh.latitude,
+      longitude: params.longitude !== undefined ? params.longitude : hh.longitude,
+      vulnerabilityType: params.vulnerabilityType ?? hh.vulnerabilityType,
+      companionCount: params.companionCount ?? hh.companionCount,
+      publicLogisticsLabel:
+        params.publicLogisticsLabel ?? hh.publicLogisticsLabel,
+      updatedAt: now,
+    };
+    db.households.set(params.householdId, updated);
+    return this.assembleHouseholdRelations(updated);
+  },
+
   async setHouseholdPin(
     householdId: string,
-    pinHash: string
+    pinHash: string | null
   ): Promise<HouseholdWithRelations | null> {
     const prisma = getOptionalPrismaClient();
     const now = new Date().toISOString();
@@ -873,7 +1002,7 @@ export const householdRepository = {
         });
         return {
           ...JSON.parse(JSON.stringify(updated)),
-          hasPin: true,
+          hasPin: Boolean(updated.pinHash),
         };
       } catch {
         // Fallback

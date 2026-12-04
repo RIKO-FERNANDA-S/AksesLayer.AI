@@ -362,17 +362,15 @@ export function LoginClient() {
                   htmlFor="login-warga-pin"
                   className="block text-[17px] sm:text-[18px] font-bold text-[#1C1A27] mb-2"
                 >
-                  PIN Keluarga (6 karakter)
+                  PIN / Kata Sandi Keluarga
                 </label>
                 <div className="flex gap-2">
                   <input
                     id="login-warga-pin"
                     type={showPin ? "text" : "password"}
-                    maxLength={6}
+                    maxLength={16}
                     value={pin}
-                    onChange={(e) =>
-                      setPin(e.target.value.replace(/[^A-Za-z0-9]/g, ""))
-                    }
+                    onChange={(e) => setPin(e.target.value.replace(/\s/g, ""))}
                     placeholder="Kosongkan jika tanpa PIN"
                     className="flex-1 min-w-0 h-14 px-4 rounded-[14px] border border-[#C9C4D5] bg-[#FBFBFB] font-mono text-[18px] font-bold tracking-widest text-[#1C1A27] placeholder:font-sans placeholder:tracking-normal placeholder:font-normal placeholder:text-[#6A6778] focus:bg-white focus:border-[#4330AB] focus-visible:outline-[3px] focus-visible:outline-[#A21CAD] focus-visible:outline-offset-[2px]"
                   />

@@ -27,6 +27,7 @@ async function PeriksaSessionContent() {
     household = {
       id: record.id,
       familyCode: record.familyCode,
+      familyName: record.familyName ?? undefined,
       rtCode: record.rtCode,
       vulnerabilityType: record.vulnerabilityType,
       companionCount: record.companionCount,

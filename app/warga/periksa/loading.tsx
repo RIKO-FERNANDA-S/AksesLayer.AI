@@ -6,7 +6,7 @@ export default function PeriksaLoading() {
     <DashboardShellSkeleton
       title="Memuat Periksa Rumah Anda…"
       variant="form"
-      navCount={5}
+      navCount={6}
     />
   );
 }

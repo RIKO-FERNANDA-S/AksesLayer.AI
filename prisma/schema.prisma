@@ -11,6 +11,7 @@ datasource db {
 model Household {
   id                   String             @id @default(cuid())
   familyCode           String             @unique
+  familyName           String?
   pinHash              String?
   sessionVersion       Int                @default(1)
   publicLogisticsLabel String             @default("Perlu pendampingan standar")

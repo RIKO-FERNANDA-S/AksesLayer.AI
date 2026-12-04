@@ -42,8 +42,8 @@ const RegisterWargaSchema = z.object({
     .string()
     .optional()
     .refine(
-      (val) => !val || /^[A-Za-z0-9]{4,6}$/.test(val),
-      "PIN Keluarga wajib 4 sampai 6 angka/huruf jika diisi."
+      (val) => !val || /^[A-Za-z0-9!@#$%^&*._-]{4,16}$/.test(val),
+      "PIN / Kata Sandi Keluarga wajib 4 sampai 16 karakter tanpa spasi jika diisi."
     ),
 });
 
@@ -103,6 +103,7 @@ export async function POST(req: Request) {
 
       let household = await householdRepository.findOrCreateHousehold({
         familyCode: newFamilyCode,
+        familyName: parsed.data.familyName?.trim() || null,
         rtCode: parsed.data.rtCode.trim().toUpperCase(),
         kelurahanCode: parsed.data.kelurahanCode.trim().toUpperCase(),
         streetAddress: parsed.data.streetAddress.trim(),

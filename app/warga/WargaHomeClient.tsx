@@ -18,6 +18,7 @@ import {
 } from "@/components/dashboard/ActivityList";
 import { MaterialIcon } from "@/components/dashboard/MaterialIcon";
 import { DashboardContentSkeleton } from "@/components/ui/PageSkeletons";
+import { WargaSettingsPanel } from "@/components/warga/WargaSettingsPanel";
 
 const LOCAL_STORAGE_CACHE_KEY = "kawal_ai_household_offline_cache_v2";
 const RESOLVED_STEPS_STORAGE_PREFIX = "sikawal_resolved_steps_";
@@ -54,6 +55,7 @@ export interface WargaHousehold {
   companionCount: number;
   latestScore: number;
   publicLogisticsLabel?: string;
+  hasPin?: boolean;
 }
 
 type HitlItem = {
@@ -68,7 +70,8 @@ export type WargaSection =
   | "cek-foto"
   | "panduan"
   | "catatan"
-  | "riwayat";
+  | "riwayat"
+  | "pengaturan";
 
 type WargaHomeClientProps = {
   section?: WargaSection;
@@ -117,6 +120,19 @@ function formatDateId(iso: string) {
     });
   } catch {
     return iso;
+  }
+}
+
+function formatVulnerabilityLabel(code?: string): string {
+  switch (code) {
+    case "KURSI_RODA":
+      return "Pengguna Kursi Roda";
+    case "GANGGUAN_PENGLIHATAN":
+      return "Gangguan Penglihatan";
+    case "BEDRIDDEN":
+      return "Tirah Baring / Bedridden";
+    default:
+      return "Lansia Mandiri";
   }
 }
 
@@ -195,7 +211,9 @@ export function WargaHomeClient({
   const [advisory, setAdvisory] = useState<WargaAdvisory | null>(
     initialAdvisory
   );
-  const [familyDisplayName, setFamilyDisplayName] = useState<string>("");
+  const [familyDisplayName, setFamilyDisplayName] = useState<string>(
+    initialHousehold?.familyName || ""
+  );
   const [searchQuery, setSearchQuery] = useState("");
 
   const [isOnline, setIsOnline] = useState(true);
@@ -268,6 +286,10 @@ export function WargaHomeClient({
 
       if (initialHousehold) {
         try {
+          const resolvedName = initialHousehold.familyName || cachedName || "";
+          if (resolvedName && active) {
+            setFamilyDisplayName(resolvedName);
+          }
           const stepRaw = localStorage.getItem(
             `${RESOLVED_STEPS_STORAGE_PREFIX}${initialHousehold.familyCode}`
           );
@@ -279,7 +301,7 @@ export function WargaHomeClient({
             JSON.stringify({
               household: {
                 ...initialHousehold,
-                familyName: cachedName || initialHousehold.familyName,
+                familyName: resolvedName || undefined,
               },
               notes: initialNotes,
               latestAdvisory: initialAdvisory,
@@ -302,6 +324,7 @@ export function WargaHomeClient({
         const data = await res.json();
         if (data?.household && active) {
           setHousehold(data.household);
+          setFamilyDisplayName(data.household.familyName || cachedName || "");
           setNotes(data.notes || []);
           setAdvisory(data.latestAdvisory || null);
           setUserNote(data.notes?.[0]?.userNote || "");
@@ -792,6 +815,13 @@ export function WargaHomeClient({
       href: "/warga/riwayat",
       active: section === "riwayat",
     },
+    {
+      id: "pengaturan",
+      label: "Pengaturan Keluarga",
+      icon: "settings",
+      href: "/warga/pengaturan",
+      active: section === "pengaturan",
+    },
   ];
 
   const pageMeta: Record<WargaSection, { title: string; description: string }> = {
@@ -819,6 +849,11 @@ export function WargaHomeClient({
       title: "Riwayat & Keamanan Perangkat",
       description:
         "Lihat riwayat pemeriksaan AI, bagikan Kode Rumah ke keluarga, atau kelola perangkat aktif.",
+    },
+    pengaturan: {
+      title: "Pengaturan Akun & Keluarga",
+      description:
+        "Ubah nama keluarga, kata sandi / PIN, kondisi penghuni, jumlah pendamping, dan alamat rumah.",
     },
   };
 
@@ -860,6 +895,8 @@ export function WargaHomeClient({
         onSearchChange={setSearchQuery}
         onLogout={handleLogout}
         loggingOut={loggingOut}
+        settingsHref="/warga/pengaturan"
+        settingsLabel="Pengaturan Keluarga"
         statusPill={
           isOnline ? (
             <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#ECF7EE] border border-[#B7E0C0] text-[#166534] text-[14px] font-bold">
@@ -1142,6 +1179,28 @@ export function WargaHomeClient({
                       className="text-[22px] text-[#4330AB]"
                     />
                   </Link>
+                  <Link
+                    href="/warga/pengaturan"
+                    className="w-full min-h-[68px] p-4 rounded-[16px] border border-[#E4E2F2] hover:border-[#4330AB] bg-[#FBFBFB] hover:bg-[#F1EEFF]/50 flex items-center justify-between gap-3 transition-colors"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="w-10 h-10 rounded-[12px] bg-[#F1EEFF] text-[#4330AB] grid place-items-center shrink-0">
+                        <MaterialIcon name="settings" className="text-[22px]" />
+                      </span>
+                      <div>
+                        <p className="font-bold text-[16px] text-[#1C1A27]">
+                          Pengaturan &amp; Data Keluarga
+                        </p>
+                        <p className="text-[14px] text-[#474553]">
+                          Set ulang nama, orang di rumah, difabel &amp; sandi
+                        </p>
+                      </div>
+                    </div>
+                    <MaterialIcon
+                      name="chevron_right"
+                      className="text-[22px] text-[#4330AB]"
+                    />
+                  </Link>
                 </div>
               </DashboardWidget>
             </div>
@@ -1177,10 +1236,10 @@ export function WargaHomeClient({
                   icon="home"
                   headerAction={
                     <Link
-                      href="/warga/riwayat"
+                      href="/warga/pengaturan"
                       className="text-[14px] font-bold text-[#4330AB] hover:underline"
                     >
-                      Kelola Keamanan
+                      Set Ulang Data
                     </Link>
                   }
                 >
@@ -1206,11 +1265,42 @@ export function WargaHomeClient({
                         <span>{copiedCode ? "Tersalin" : "Salin Kode"}</span>
                       </button>
                     </div>
-                    {household.streetAddress && (
-                      <p className="text-[15px] text-[#474553]">
-                        Alamat: <strong className="text-[#1C1A27]">{household.streetAddress}</strong>
-                      </p>
-                    )}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[15px]">
+                      <div className="p-3 rounded-[12px] bg-[#FBFBFB] border border-[#E4E2F2]">
+                        <span className="block text-[13px] text-[#474553]">
+                          Nama Keluarga
+                        </span>
+                        <strong className="text-[#1C1A27]">
+                          {familyDisplayName || `Keluarga ${household.familyCode}`}
+                        </strong>
+                      </div>
+                      <div className="p-3 rounded-[12px] bg-[#FBFBFB] border border-[#E4E2F2]">
+                        <span className="block text-[13px] text-[#474553]">
+                          Kondisi Difabel / Lansia
+                        </span>
+                        <strong className="text-[#1C1A27]">
+                          {formatVulnerabilityLabel(household.vulnerabilityType)}
+                        </strong>
+                      </div>
+                      <div className="p-3 rounded-[12px] bg-[#FBFBFB] border border-[#E4E2F2]">
+                        <span className="block text-[13px] text-[#474553]">
+                          Orang / Pendamping di Rumah
+                        </span>
+                        <strong className="text-[#1C1A27]">
+                          {household.companionCount === 0
+                            ? "0 (Sendiri)"
+                            : `${household.companionCount} Orang`}
+                        </strong>
+                      </div>
+                      <div className="p-3 rounded-[12px] bg-[#FBFBFB] border border-[#E4E2F2]">
+                        <span className="block text-[13px] text-[#474553]">
+                          Alamat Rumah
+                        </span>
+                        <strong className="text-[#1C1A27]">
+                          {household.streetAddress || "-"}
+                        </strong>
+                      </div>
+                    </div>
                   </div>
                 </DashboardWidget>
               )}
@@ -1461,6 +1551,36 @@ export function WargaHomeClient({
               </form>
             </DashboardWidget>
           </div>
+        ) : section === "pengaturan" ? (
+          <WargaSettingsPanel
+            key={household?.id || "empty"}
+            household={household}
+            isOnline={isOnline}
+            onChecklistReset={() => setResolvedStepIndices([])}
+            onHouseholdUpdated={(updated) => {
+              const nextFamilyName = updated.familyName || "";
+              const nextHousehold: WargaHousehold = {
+                ...(household || updated),
+                ...updated,
+                familyName: nextFamilyName || undefined,
+              };
+              setHousehold(nextHousehold);
+              setFamilyDisplayName(nextFamilyName);
+              try {
+                localStorage.setItem(
+                  LOCAL_STORAGE_CACHE_KEY,
+                  JSON.stringify({
+                    household: nextHousehold,
+                    notes,
+                    latestAdvisory: advisory,
+                    updatedAt: new Date().toISOString(),
+                  })
+                );
+              } catch {
+                // Ignore
+              }
+            }}
+          />
         ) : (
           /* section === "riwayat" */
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

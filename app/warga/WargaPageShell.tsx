@@ -39,6 +39,7 @@ async function WargaSessionContent({ section }: { section: WargaSection }) {
     initialHousehold = {
       id: record.id,
       familyCode: record.familyCode,
+      familyName: record.familyName ?? undefined,
       rtCode: record.rtCode,
       kelurahanCode: record.kelurahanCode,
       streetAddress: record.streetAddress,
@@ -46,6 +47,7 @@ async function WargaSessionContent({ section }: { section: WargaSection }) {
       companionCount: record.companionCount,
       latestScore: record.latestScore,
       publicLogisticsLabel: record.publicLogisticsLabel,
+      hasPin: Boolean(record.pinHash),
     };
 
     initialNotes = (record.notes || []).map((n) => ({
@@ -93,6 +95,7 @@ const WARGA_SKELETON_MAP: Record<WargaSection, DashboardSkeletonVariant> = {
   panduan: "list",
   catatan: "form",
   riwayat: "list",
+  pengaturan: "form",
 };
 
 export function WargaPageShell({ section }: { section: WargaSection }) {
@@ -102,7 +105,7 @@ export function WargaPageShell({ section }: { section: WargaSection }) {
         <DashboardShellSkeleton
           title="Memuat Dashboard Warga SIKAWAL..."
           variant={WARGA_SKELETON_MAP[section]}
-          navCount={5}
+          navCount={6}
         />
       }
     >

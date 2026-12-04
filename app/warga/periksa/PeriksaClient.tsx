@@ -62,6 +62,7 @@ async function compressPhotoForUpload(file: File): Promise<File> {
 interface HouseholdContext {
   id: string;
   familyCode: string;
+  familyName?: string;
   rtCode: string;
   vulnerabilityType: string;
   companionCount: number;
@@ -513,11 +514,26 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
       href: "/warga/riwayat",
       active: false,
     },
+    {
+      id: "pengaturan",
+      label: "Pengaturan Keluarga",
+      icon: "settings",
+      href: "/warga/pengaturan",
+      active: false,
+    },
   ];
 
-  const userName = household?.familyCode
-    ? `Keluarga ${household.familyCode}`
-    : "Keluarga Siaga";
+  const userName =
+    household?.familyName ||
+    (household?.familyCode
+      ? `Keluarga ${household.familyCode}`
+      : "Keluarga Siaga");
+  const initials = userName
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join("");
   const scoreStatus = result ? getScoreStatus(result.score) : null;
 
   return (
@@ -525,9 +541,11 @@ export function PeriksaClient({ household }: PeriksaClientProps) {
       navItems={navItems}
       userName={userName}
       userRoleLabel={`Warga • ${household?.rtCode || "RT05-RW02"}`}
-      userInitials="KW"
+      userInitials={initials || "KW"}
       onLogout={handleLogout}
       loggingOut={loggingOut}
+      settingsHref="/warga/pengaturan"
+      settingsLabel="Pengaturan Keluarga"
       statusPill={
         isOnline ? (
           <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#ECF7EE] border border-[#B7E0C0] text-[#166534] text-[14px] font-bold">

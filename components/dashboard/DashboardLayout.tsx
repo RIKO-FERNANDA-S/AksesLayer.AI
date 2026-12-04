@@ -27,6 +27,8 @@ interface DashboardLayoutProps {
   topBanner?: React.ReactNode;
   onLogout: () => void;
   loggingOut?: boolean;
+  settingsHref?: string;
+  settingsLabel?: string;
   children: React.ReactNode;
 }
 
@@ -42,6 +44,8 @@ export function DashboardLayout({
   topBanner,
   onLogout,
   loggingOut = false,
+  settingsHref,
+  settingsLabel = "Pengaturan Keluarga",
   children,
 }: DashboardLayoutProps) {
   const [collapsed, setCollapsed] = useState(false);
@@ -326,6 +330,17 @@ export function DashboardLayout({
                       <MaterialIcon name="home" className="text-[20px] text-[#4330AB]" />
                       <span>Beranda SIKAWAL</span>
                     </Link>
+                    {settingsHref && (
+                      <Link
+                        href={settingsHref}
+                        role="menuitem"
+                        onClick={() => setProfileOpen(false)}
+                        className="min-h-[44px] px-3 rounded-[12px] hover:bg-[#F1EEFF] text-[#1C1A27] font-semibold text-[15px] flex items-center gap-2"
+                      >
+                        <MaterialIcon name="settings" className="text-[20px] text-[#4330AB]" />
+                        <span>{settingsLabel}</span>
+                      </Link>
+                    )}
                     <button
                       type="button"
                       role="menuitem"
