@@ -1,5 +1,5 @@
 // public/sw.js
-const CACHE_NAME = "sikawal-pwa-v2";
+const CACHE_NAME = "sikawal-pwa-v3";
 const PRECACHE_URLS = [
   "/",
   "/login",
@@ -128,6 +128,44 @@ self.addEventListener("fetch", (event) => {
           statusText: "Service Unavailable",
           headers: { "Content-Type": "text/plain; charset=utf-8" },
         });
+      })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+
+  const targetPath =
+    (event.notification &&
+      event.notification.data &&
+      typeof event.notification.data.url === "string" &&
+      event.notification.data.url) ||
+    "/?mode=evakuasi";
+
+  event.waitUntil(
+    clients
+      .matchAll({ type: "window", includeUncontrolled: true })
+      .then((windowClients) => {
+        const resolvedUrl = new URL(targetPath, self.location.origin).href;
+
+        for (const client of windowClients) {
+          if (client.url.startsWith(self.location.origin)) {
+            if ("navigate" in client && typeof client.navigate === "function") {
+              return client
+                .navigate(resolvedUrl)
+                .then((navigatedClient) =>
+                  navigatedClient ? navigatedClient.focus() : client.focus()
+                )
+                .catch(() => client.focus());
+            }
+            return client.focus();
+          }
+        }
+
+        if (clients.openWindow) {
+          return clients.openWindow(resolvedUrl);
+        }
+        return undefined;
       })
   );
 });

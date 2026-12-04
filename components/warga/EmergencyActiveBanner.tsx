@@ -6,7 +6,6 @@ import { MaterialIcon } from "@/components/dashboard/MaterialIcon";
 import { useEmergency } from "@/contexts/EmergencyContext";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { getDisabilityProfileMeta } from "@/lib/disability-profile";
-import { showSystemEmergencyNotification } from "@/lib/notifications";
 import {
   enqueueOfflineAction,
   flushOfflineActionQueue,
@@ -128,13 +127,7 @@ export function EmergencyActiveBanner({
     } catch {
       // Ignore vibration API error on unsupported browsers
     }
-
-    const notifTitle =
-      emergency.status === "bmkg_auto"
-        ? "SIKAWAL: Peringatan Dini BMKG Aktif"
-        : "SIKAWAL: Peringatan Darurat RT Aktif";
-    void showSystemEmergencyNotification(notifTitle, emergency.message);
-  }, [hydrated, emergency.status, emergency.triggeredAt, emergency.message]);
+  }, [hydrated, emergency.status, emergency.triggeredAt]);
 
   // Sinkronkan antrean check-in offline otomatis saat koneksi kembali online
   useEffect(() => {

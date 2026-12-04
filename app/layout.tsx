@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
 import { Atkinson_Hyperlegible_Next, Poppins } from "next/font/google";
 import { EmergencyProvider } from "@/contexts/EmergencyContext";
 import { VoiceGuideController } from "@/components/warga/VoiceGuideController";
+import { FullScreenEvacuationMode } from "@/components/warga/FullScreenEvacuationMode";
 import { PwaRegistrar } from "@/components/pwa/PwaRegistrar";
 import "./globals.css";
 
@@ -63,6 +65,9 @@ export default function RootLayout({
         <EmergencyProvider>
           <PwaRegistrar />
           <VoiceGuideController />
+          <Suspense fallback={null}>
+            <FullScreenEvacuationMode />
+          </Suspense>
           {children}
         </EmergencyProvider>
       </body>

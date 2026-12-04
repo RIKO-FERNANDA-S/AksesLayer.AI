@@ -29,7 +29,7 @@ import {
 } from "@/contexts/EmergencyContext";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { getDisabilityProfileMeta } from "@/lib/disability-profile";
-import { showSystemEmergencyNotification } from "@/lib/notifications";
+import { sendSystemNotification } from "@/lib/notifications";
 import { clearLocalSession, saveLocalSession } from "@/lib/local-session";
 import { speakText } from "@/lib/speech";
 
@@ -642,7 +642,7 @@ export function RtDashboardClient({
               type="button"
               onClick={() => {
                 triggerBmkgAuto();
-                void showSystemEmergencyNotification(
+                void sendSystemNotification(
                   "SIKAWAL: Simulasi Peringatan BMKG Aktif",
                   "Peringatan dini gempa paralel telah dikirim ke seluruh perangkat warga."
                 );
@@ -672,7 +672,7 @@ export function RtDashboardClient({
                 type="button"
                 onClick={() => {
                   triggerRtManual(rtAlertInput);
-                  void showSystemEmergencyNotification(
+                  void sendSystemNotification(
                     `SIKAWAL: Peringatan Darurat ${official.areaCode}`,
                     rtAlertInput.trim() ||
                       "Relawan RT bersiaga. Segera lakukan evakuasi aman."

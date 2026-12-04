@@ -47,43 +47,52 @@ export async function requestNotificationPermission(): Promise<NotificationSuppo
   }
 }
 
-export async function showSystemEmergencyNotification(
+/**
+ * Mengirim notifikasi sistem khusus melalui ServiceWorkerRegistration.showNotification
+ * agar berjalan stabil di Android Chrome / iOS PWA tanpa error `Illegal constructor`
+ * dari `new Notification(...)`.
+ */
+export async function sendSystemNotification(
   title: string,
   body: string
 ): Promise<boolean> {
-  if (
-    typeof window === "undefined" ||
-    !("Notification" in window) ||
-    window.Notification.permission !== "granted"
-  ) {
+  if (typeof window === "undefined" || typeof navigator === "undefined") {
+    return false;
+  }
+
+  if (!navigator.onLine) {
+    return false;
+  }
+
+  if (!("Notification" in window) || window.Notification.permission !== "granted") {
+    return false;
+  }
+
+  if (!("serviceWorker" in navigator)) {
     return false;
   }
 
   try {
-    if ("serviceWorker" in navigator) {
-      const reg = await navigator.serviceWorker.getRegistration();
-      if (reg && typeof reg.showNotification === "function") {
-        await reg.showNotification(title, {
-          body,
-          icon: "/icons/icon-192.png",
-          badge: "/icons/icon-192.png",
-          tag: "sikawal-emergency-alert",
-        });
-        return true;
-      }
+    const reg = await navigator.serviceWorker.ready;
+    if (!reg || typeof reg.showNotification !== "function") {
+      return false;
     }
-  } catch {
-    // Fallback to Notification constructor below
-  }
 
-  try {
-    new window.Notification(title, {
+    const options: NotificationOptions & { vibrate?: number[] } = {
       body,
       icon: "/icons/icon-192.png",
-      tag: "sikawal-emergency-alert",
-    });
+      badge: "/icons/icon-192.png",
+      vibrate: [300, 150, 300],
+      requireInteraction: true,
+      tag: "darurat-evakuasi",
+      data: { url: "/?mode=evakuasi" },
+    };
+
+    await reg.showNotification(title, options);
     return true;
   } catch {
     return false;
   }
 }
+
+export const showSystemEmergencyNotification = sendSystemNotification;
